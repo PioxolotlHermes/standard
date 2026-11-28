@@ -54,3 +54,12 @@ def test_baseline_growth_is_red(tmp_path: Path) -> None:
     (root / "standard-baseline.json").write_text(json.dumps(old), encoding="utf-8")
     commit(root)
     assert "R7 standard-baseline.json" in found(root, base="HEAD~1")
+
+
+def test_non_utf8_text_in_diff_does_not_crash(tmp_path: Path) -> None:
+    """Defect: an uncompressed PDF (non-UTF-8 bytes, no NUL) in the diff crashes the step with UnicodeDecodeError."""
+    root = write_repo(tmp_path, {"src/pkg/a/x.py": "x = 1\n", "doc.pdf": "%PDF-1.4\n"})
+    git_init(root)
+    (root / "doc.pdf").write_bytes(b"%PDF-1.4\n\xff\xfe\xe9 stream\n")
+    (root / "src/pkg/a/x.py").write_text("x = 1  # no" + "qa\n", encoding="utf-8")
+    assert "R7 src/pkg/a/x.py" in found(root, base="HEAD")

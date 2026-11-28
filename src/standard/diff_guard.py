@@ -31,7 +31,7 @@ class DiffError(Exception):
 
 
 def _git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run([GIT, "-C", str(root), *args], check=False, capture_output=True, text=True)
+    return subprocess.run([GIT, "-C", str(root), *args], check=False, capture_output=True, text=True, errors="replace")
 
 
 def added_lines(root: Path, base: str) -> Iterator[tuple[str, int, str]]:
