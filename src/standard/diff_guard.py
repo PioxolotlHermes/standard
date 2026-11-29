@@ -72,11 +72,20 @@ def _exception_keys(text: str) -> set[tuple[str, str]]:
     return {(str(i.get("path")), str(i.get("rule"))) for i in items}
 
 
+def _undecided_keys(root: Path, text: str) -> set[tuple[str, str]]:
+    """Exceptions without an `adr` file in the repo - an ADR holds the owner's decision, as for overrides."""
+    items = tomllib.loads(text).get("exceptions", [])
+    decided = {
+        (str(i.get("path")), str(i.get("rule"))) for i in items if i.get("adr") and (root / str(i["adr"])).is_file()
+    }
+    return _exception_keys(text) - decided
+
+
 def _exception_violations(root: Path, base: str, config_rel: str) -> list[Violation]:
     old, new = _show(root, base, config_rel), root / config_rel
     if old is None or not new.is_file():
         return []  # adoption commit: nothing to compare against
-    added = _exception_keys(new.read_text(encoding="utf-8")) - _exception_keys(old)
+    added = _undecided_keys(root, new.read_text(encoding="utf-8")) - _exception_keys(old)
     return [Violation("R7", config_rel, 0, f"new exception {r} {p}: {DECISION}", baselinable=False) for p, r in added]
 
 

@@ -105,5 +105,5 @@ A baselined R6 entry must be removed (`standard baseline --shrink`) once the ove
 ## Exceptions policy
 
 Over a limit = split the code. Never raise a threshold, never add an exception or an `[overrides]` entry on your own:
-`[[exceptions]]` (path, rule, reason), `[overrides]` (with an ADR) and every new suppression need Piotrek's decision
+`[[exceptions]]` (path, rule, reason; with `adr = "<existing ADR file>"` R7 treats it as decided), `[overrides]` (with an ADR) and every new suppression need Piotrek's decision
 (`tasks ask`). Default thresholds change only here, in this repo.

@@ -43,6 +43,17 @@ def test_new_exception_is_red(tmp_path: Path) -> None:
     assert "R7 standard.toml" in found(root, base="HEAD")
 
 
+def test_new_exception_with_an_existing_adr_is_decided(tmp_path: Path) -> None:
+    """Defect: an exception backed by the owner's ADR stays red forever, or a missing ADR file passes as decided."""
+    root = write_repo(tmp_path, {"src/pkg/a/x.py": lines(201)})
+    git_init(root)
+    (root / "standard.toml").write_text(CONFIG + EXC + 'adr = "docs/adr/0005.md"\n', encoding="utf-8")
+    assert "R7 standard.toml" in found(root, base="HEAD")
+    (root / "docs/adr").mkdir(parents=True, exist_ok=True)
+    (root / "docs/adr/0005.md").write_text("decision\n", encoding="utf-8")
+    assert "R7 standard.toml" not in found(root, base="HEAD")
+
+
 def test_baseline_growth_is_red(tmp_path: Path) -> None:
     """Defect: the baseline is regenerated to hide new debt."""
     root = write_repo(tmp_path, {"src/pkg/a/x.py": lines(201)})
