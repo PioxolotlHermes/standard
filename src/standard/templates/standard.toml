@@ -14,7 +14,7 @@ migrations = []  # Alembic-style scaffolding: may import everything
 globs = []
 
 [tests]
-# Extra globs counted as tests (R1 exempt for them, production must not import them; R2 300, R6), e.g. test-support.
+# Extra globs counted as tests (R1 exempt for them, production must not import them; R2 600, R6), e.g. test-support.
 globs = []
 
 [tool.standard]
@@ -24,7 +24,8 @@ globs = []
 # Directories with package.json + ESLint; `standard sync` writes eslint.standard.js into each.
 dirs = []
 
-# Exceptions need Piotrek's decision (tasks ask); the reason is mandatory.
+# Exceptions need Piotrek's decision (tasks ask); the reason is mandatory. For a file over the R2 limit prefer a header
+# comment in that file (`standard: R2 <reason>`, first 5 lines, up to 1000 lines) to an exception.
 # [[exceptions]]
 # path = "src/example/vendor.py"   # glob; for R9 the package name
 # rule = "R2"

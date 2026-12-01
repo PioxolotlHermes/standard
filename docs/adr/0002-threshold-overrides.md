@@ -18,6 +18,10 @@ R4 `complexity`, R6 `test_code_ratio`). Overrides may relax or tighten.
   renders the effective values into the shipped config copies and the drift check compares against the rendered text.
 - Defaults are unchanged; the defaults themselves change only in this repo on the owner's decision.
 
+## Update (ADR 0003, 2026-11-30)
+R2 defaults are now 400/600 and the R6 `test_code_ratio` override was removed together with the R6 ratio limit; a leftover
+`[overrides.R6] test_code_ratio` only produces a warning. See `0003-r6-r2-revision.md`.
+
 ## Consequences
 A deviation is explicit, justified, reviewed in the repo's diff (R7 flags standard.toml changes) and visible in CI logs.
 An override does not replace splitting code: agents never add one on their own.
