@@ -21,6 +21,7 @@ google-api-python-client = { purpose = "google api" }
 google-auth = { purpose = "google api", duplicate_of_ok = "credentials companion of google-api-python-client" }
 openpyxl = { purpose = "xlsx" }
 pillow = { purpose = "images" }
+"opentelemetry-*" = { purpose = "tracing" }  # official OTel SDK, OTLP exporter and instrumentations (T-155: tracing everywhere, push over OTLP)
 
 [python.dev]
 pytest = { purpose = "tests" }
