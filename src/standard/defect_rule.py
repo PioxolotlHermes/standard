@@ -9,6 +9,7 @@ from standard.size_rules import python_functions
 
 CASE = re.compile(r"""^\s*(?:test|it)(?:\.(?:only|skip|fixme|fail|slow))?\s*\(\s*(?:['"`]([^'"`]*))?""")
 UNCHECKED_CASE = re.compile(r"^\s*(?:test|it)\.(?:skip|fixme)\b")
+CONTINUES = ("{", "(", "[", ",", "=>")
 JS_SUFFIXES = {".ts", ".tsx", ".js", ".mjs", ".cjs"}
 HELPER_PREFIXES = ("assert_", "check_", "expect_")
 PYTEST_ASSERTING = {"raises", "warns", "fail"}
@@ -56,17 +57,21 @@ def _js_block(lines: tuple[str, ...], start: int) -> list[str]:
     base, block = _indent(lines[start]), [lines[start]]
     for line in lines[start + 1 :]:
         if line.strip() and _indent(line) <= base:
-            if line.lstrip().startswith(("}", ")")):
-                block.append(line)
-            break
+            if not line.lstrip().startswith(("}", ")")):
+                break
+            block.append(line)
+            if not line.rstrip().endswith(CONTINUES):  # `}) => {` of a wrapped opener keeps the block going
+                break
+            continue
         block.append(line)
     return block
 
 
 def _js_cases(src: Source) -> list[Violation]:
     """JS/TS cases. The assertion check is a formatter-style heuristic, not a parser: a test spans from its
-    `test(`/`it(` line to the closing `})` at the same indentation, so unformatted code (a whole test on one line
-    followed by more lines, or a body indented like the opener) may be mis-measured; `test.each(...)(` is not seen."""
+    `test(`/`it(` line to the closing `})` at the same indentation (a wrapped opener ending `}) => {` continues the
+    block), so unformatted code (a body indented like the opener) may be mis-measured and an assertion inside a helper
+    with another name is not seen; `test.each(...)(` is not seen at all."""
     out = []
     for number, line in enumerate(src.lines):
         match = CASE.match(line)

@@ -1,6 +1,5 @@
 - R1 modules are directories under the package roots; no imports between modules (roles: shared, core+ADR, root, migrations).
-- R2 files <= 400 lines (tests <= 600); migrations and `generated` files are exempt. A file that cannot be split gets a header
-  comment `standard: R2 <reason>` (up to 1000 lines) - only with Piotrek's decision.
+- R2 files <= 400 lines (tests <= 600; header `standard: R2 <reason>` up to 1000, only with Piotrek's decision); migrations, `generated` exempt.
 - R3 Python functions <= 50 lines (front: ESLint max-lines-per-function).
 - R4 cyclomatic complexity <= 12 (ruff C90 / ESLint complexity).
 - R5 code, comments and names in English; Polish only in declared UI text files.

@@ -52,6 +52,13 @@ def test_python_test_needs_an_assertion(tmp_path: Path, body: str, bad: bool) ->
         assert "has no assertion (R6: a test must be able to fail)" in run_check(root).errors[0].message
 
 
+def test_js_wrapped_opener_keeps_its_body(tmp_path: Path) -> None:
+    """Defect: a Prettier-wrapped `test("x", async ({\\n page,\\n}) => {` ends the block at `}) => {`, so every
+    assertion in a wrapped Playwright test is missed and the check floods false positives."""
+    text = '// Defect: x.\ntest("x", async ({\n  page,\n}) => {\n  await expect(page).toHaveTitle("a");\n});\n'
+    assert "R6 front/a.test.ts" not in found(write_repo(tmp_path, {**CODE, "front/a.test.ts": text}))
+
+
 @pytest.mark.parametrize(
     ("body", "bad"),
     [
