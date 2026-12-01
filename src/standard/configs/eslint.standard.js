@@ -38,8 +38,9 @@ export function standardConfig({ ignores = [], sources = SOURCES, extra = [] } =
 		{
 			files: sources,
 			rules: {
-				// R2 / R3 / R4: small files, small functions, low complexity
-				'max-lines': ['error', { max: 400, ...PHYSICAL }],
+				// R2: the checker enforces 400/600 lines and `standard: R2 <reason>` markers; ESLint holds only the 1000 ceiling
+				// R3 / R4: small functions, low complexity
+				'max-lines': ['error', { max: 1000, ...PHYSICAL }],
 				'max-lines-per-function': ['error', { max: 50, ...PHYSICAL }],
 				complexity: ['error', 12],
 				eqeqeq: ['error', 'always', { null: 'ignore' }],
@@ -59,7 +60,7 @@ export function standardConfig({ ignores = [], sources = SOURCES, extra = [] } =
 		{
 			// tests: 600 lines, no per-function limit (describe blocks are long by nature)
 			files: TESTS,
-			rules: { 'max-lines': ['error', { max: 600, ...PHYSICAL }], 'max-lines-per-function': 'off' }
+			rules: { 'max-lines': ['error', { max: 1000, ...PHYSICAL }], 'max-lines-per-function': 'off' }
 		},
 		{
 			// generated files only: named *.generated.* AND first line "// generated" (the checker verifies both)

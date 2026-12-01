@@ -30,5 +30,5 @@ wymagały wyjątków może znacznik na początku pliku z uzasadnieniem czy coś"
   ostrzega (`WARNING R6 test_code_ratio removed (ADR 0003), delete the override`), nie przerywa CI.
 - Wyjątki R2 z `standard.toml` zamieniają się na znaczniki w nagłówkach plików (z decyzją Piotrka na każdy).
 - Istniejące testy bez asercji wchodzą do baseline repo (może tylko maleć) albo dostają asercję.
-- Ograniczenie: `max-lines` w ESLint (eslint.standard*.js) nie zna znacznika; front z plikiem > 400 linii ze znacznikiem
-  musi o tym osobno zdecydować Piotrek (R2 w checkerze obejmuje też pliki front).
+- ESLint `max-lines` = tylko sufit 1000 (dla kodu i testów); limity 400/600 i znaczniki egzekwuje checker (R2 obejmuje
+  też pliki front), więc znacznik działa tak samo w Pythonie i we froncie.
