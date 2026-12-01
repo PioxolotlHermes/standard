@@ -1,11 +1,13 @@
 """`standard security-gate`: decide from scanner reports (osv-scanner, gitleaks, trivy) whether the pipeline fails.
 
 Fails on: a HIGH/CRITICAL vulnerability that has a fix available, any leaked secret, an invalid or expired entry in the
-reviewed ignore file. Ignoring needs `security-ignore.toml` in the repo: `[[ignore]]` with id, reason and expires;
-only a verified secret false positive (gitleaks fingerprint) may use `kind = "false-positive"` instead of `expires`.
+reviewed ignore file. Ignoring needs `security-ignore.toml` in the repo: `[[ignore]]` with id, reason, task (T-NNN, the
+task that owns the fix) and expires; only a verified secret false positive (gitleaks fingerprint) may use
+`kind = "false-positive"` instead of `expires` (and needs no task). R10 (ADR 0004).
 """
 
 import json
+import re
 import tomllib
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -81,8 +83,9 @@ def gitleaks_findings(data: list[dict[str, Any]]) -> list[Finding]:
     ]
 
 
-FIELDS = {"id", "reason", "expires", "kind"}
+FIELDS = {"id", "reason", "expires", "kind", "task"}
 FALSE_POSITIVE = "false-positive"
+TASK = re.compile(r"T-\d+")
 
 
 @dataclass(frozen=True)
@@ -105,7 +108,9 @@ def _timed_problem(label: str, expires: str, today: date) -> str | None:
 
 def _entry_problem(entry: dict[str, Any], today: date) -> str | None:
     """What is wrong with one `[[ignore]]` entry (None = valid)."""
-    ident, reason, expires, kind = (str(entry.get(k, "")).strip() for k in ("id", "reason", "expires", "kind"))
+    ident, reason, expires, kind, task = (
+        str(entry.get(k, "")).strip() for k in ("id", "reason", "expires", "kind", "task")
+    )
     label = ident or "?"
     if set(entry) - FIELDS:
         return f"{IGNORE_FILE}: entry {label} has unknown fields {sorted(set(entry) - FIELDS)}"
@@ -115,6 +120,8 @@ def _entry_problem(entry: dict[str, Any], today: date) -> str | None:
         return f"{IGNORE_FILE}: {label} has unknown kind {kind!r} (only {FALSE_POSITIVE!r})"
     if kind == FALSE_POSITIVE:
         return f"{IGNORE_FILE}: {label} is permanent; remove `expires`" if expires else None
+    if not TASK.fullmatch(task):
+        return f'{IGNORE_FILE}: entry {label} needs task = "T-NNN" (the task that owns the fix)'
     return _timed_problem(label, expires, today)
 
 

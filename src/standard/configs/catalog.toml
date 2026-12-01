@@ -55,4 +55,4 @@ vitest = { purpose = "unit tests" }
 [ci.tools]
 osv-scanner = { purpose = "dependency vulnerabilities", version = "v2.7.1", covers = "uv.lock, requirements.txt, package-lock.json, pnpm-lock.yaml" }
 gitleaks = { purpose = "secret scan", version = "v8.30.1", covers = "working tree and git history" }
-trivy = { purpose = "image scan", version = "0.76.2", covers = "base images of Dockerfile FROM lines (repos that build an image)" }
+trivy = { purpose = "image scan", version = "0.76.2", covers = "the image a repo builds, as kaniko tarball (R10, ADR 0004; repos that build an image)" }
