@@ -20,12 +20,12 @@ def rendered_text(name: str, limits: Limits) -> str:
     swaps = [
         ("max-complexity = 12", f"max-complexity = {limits.complexity}"),
         ("complexity: ['error', 12]", f"complexity: ['error', {limits.complexity}]"),
-        ("max-lines': ['error', { max: 200,", f"max-lines': ['error', {{ max: {limits.code_lines},"),
+        ("max-lines': ['error', { max: 400,", f"max-lines': ['error', {{ max: {limits.code_lines},"),
         (
             "max-lines-per-function': ['error', { max: 50,",
             f"max-lines-per-function': ['error', {{ max: {limits.function_lines},",
         ),
-        ("max-lines': ['error', { max: 300,", f"max-lines': ['error', {{ max: {limits.test_lines},"),
+        ("max-lines': ['error', { max: 600,", f"max-lines': ['error', {{ max: {limits.test_lines},"),
     ]
     for old, new in swaps:
         text = text.replace(old, new)

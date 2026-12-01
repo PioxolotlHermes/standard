@@ -23,7 +23,7 @@ export function standardConfig({ ignores = [], sources = SOURCES, extra = [] } =
 			files: sources,
 			rules: {
 				// R2 / R3 / R4: small files, small functions, low complexity
-				'max-lines': ['error', { max: 200, ...PHYSICAL }],
+				'max-lines': ['error', { max: 400, ...PHYSICAL }],
 				'max-lines-per-function': ['error', { max: 50, ...PHYSICAL }],
 				complexity: ['error', 12],
 				eqeqeq: ['error', 'always', { null: 'ignore' }],
@@ -40,9 +40,9 @@ export function standardConfig({ ignores = [], sources = SOURCES, extra = [] } =
 			}
 		},
 		{
-			// tests: 300 lines, no per-function limit (describe blocks are long by nature)
+			// tests: 600 lines, no per-function limit (describe blocks are long by nature)
 			files: TESTS,
-			rules: { 'max-lines': ['error', { max: 300, ...PHYSICAL }], 'max-lines-per-function': 'off' }
+			rules: { 'max-lines': ['error', { max: 600, ...PHYSICAL }], 'max-lines-per-function': 'off' }
 		},
 		...extra
 	];

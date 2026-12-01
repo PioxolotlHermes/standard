@@ -32,5 +32,5 @@ class Report:
 
     errors: list[Violation] = field(default_factory=list)
     debt: int = 0
-    budget: str = ""
-    overrides: tuple[str, ...] = ()  # active per-repo threshold overrides, printed on every run
+    notes: tuple[str, ...] = ()  # active per-repo overrides and R2 markers, printed on every run
+    warnings: tuple[str, ...] = ()  # obsolete settings without effect, printed as WARNING (never an error)

@@ -4,13 +4,15 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-DEFAULT_RATIO = 1.0
 # rule -> {key: (Limits field, integer-only)}
 KNOWN: dict[str, dict[str, tuple[str, bool]]] = {
     "R2": {"file_lines": ("code_lines", True), "test_file_lines": ("test_lines", True)},
     "R3": {"function_lines": ("function_lines", True)},
     "R4": {"complexity": ("complexity", True)},
-    "R6": {"test_code_ratio": ("test_code_ratio", False)},
+}
+# Keys removed by an ADR: still parsed so a repo on an older config does not break, but ignored with a warning.
+RETIRED: dict[tuple[str, str], str] = {
+    ("R6", "test_code_ratio"): "R6 test_code_ratio removed (ADR 0003), delete the override",
 }
 
 
@@ -22,11 +24,11 @@ class OverrideError(ValueError):
 class Limits:
     """Every threshold the checker (and the rendered ruff/ESLint configs) applies."""
 
-    code_lines: int = 200  # R2
-    test_lines: int = 300  # R2
+    code_lines: int = 400  # R2
+    test_lines: int = 600  # R2
+    marked_lines: int = 1000  # R2 ceiling for files carrying a `standard: R2 <reason>` marker (not overridable)
     function_lines: int = 50  # R3
     complexity: int = 12  # R4
-    test_code_ratio: float = DEFAULT_RATIO  # R6
 
 
 @dataclass(frozen=True)
@@ -57,6 +59,28 @@ def _text(rule: str, table: dict[str, object], field: str) -> str:
     return value.strip()
 
 
+def retired_overrides(section: object) -> tuple[str, ...]:
+    """Warnings for override keys that an ADR removed (they have no effect)."""
+    if not isinstance(section, dict):
+        return ()
+    return tuple(
+        text for (rule, key), text in RETIRED.items() if isinstance(section.get(rule), dict) and key in section[rule]
+    )
+
+
+def _without_retired(section: dict[str, object]) -> dict[str, object]:
+    """Drop retired keys; a rule table left with only reason/adr is dropped entirely."""
+    kept: dict[str, object] = {}
+    for rule, table in section.items():
+        if isinstance(table, dict) and any(r == rule for r, _ in RETIRED):
+            live = {k: v for k, v in table.items() if (rule, k) not in RETIRED}
+            if live.keys() - {"reason", "adr"}:
+                kept[rule] = live
+            continue
+        kept[rule] = table
+    return kept
+
+
 def parse_overrides(section: object) -> tuple[Override, ...]:
     """Validate the `[overrides]` table; raises OverrideError on anything unknown or incomplete."""
     if section is None:
@@ -64,7 +88,7 @@ def parse_overrides(section: object) -> tuple[Override, ...]:
     if not isinstance(section, dict):
         raise OverrideError("[overrides] must be a table of [overrides.<rule>] tables")
     out = []
-    for rule, table in section.items():
+    for rule, table in _without_retired(section).items():
         if rule not in KNOWN:
             raise OverrideError(f"overrides.{rule}: unknown rule (known: {', '.join(KNOWN)})")
         if not isinstance(table, dict):

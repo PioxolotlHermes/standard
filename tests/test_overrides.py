@@ -4,19 +4,15 @@ import pytest
 
 from standard.cli import main
 from standard.config import ConfigError, parse_config
-from standard.engine import run_check
 from standard.sync import rendered_text
 from tests.helpers import CONFIG, found, lines, write_repo
 
 ADR = "docs/adr/0003-x.md"
 OK = f'reason = "owner decision"\nadr = "{ADR}"\n'
-CASE = 'def test_{}() -> None:\n    """Defect: the thing breaks."""\n' + lines(28, "    assert True")
-TEST = "\n".join(CASE.format(n) for n in "abcd")  # 120 test lines against 100 code lines: ratio 1.2
 
 
 def _repo(tmp: Path, body: str, files: dict[str, str] | None = None) -> Path:
-    base = {ADR: "# adr\n", "src/pkg/a/x.py": lines(100), "tests/test_a.py": TEST}
-    return write_repo(tmp, {**base, **(files or {})}, CONFIG + body)
+    return write_repo(tmp, {ADR: "# adr\n", "src/pkg/a/x.py": lines(100), **(files or {})}, CONFIG + body)
 
 
 @pytest.mark.parametrize(
@@ -24,11 +20,11 @@ def _repo(tmp: Path, body: str, files: dict[str, str] | None = None) -> Path:
     [
         f"[overrides.R9]\nfoo = 1\n{OK}",
         f"[overrides.R6]\nbogus = 1\n{OK}",
-        f'[overrides.R6]\ntest_code_ratio = 1.5\nadr = "{ADR}"\n',
-        f'[overrides.R6]\ntest_code_ratio = 1.5\nreason = "  "\nadr = "{ADR}"\n',
-        '[overrides.R6]\ntest_code_ratio = 1.5\nreason = "x"\n',
-        f'[overrides.R6]\ntest_code_ratio = "1.5"\n{OK}',
-        f"[overrides.R6]\ntest_code_ratio = 0\n{OK}",
+        f'[overrides.R2]\nfile_lines = 500\nadr = "{ADR}"\n',
+        f'[overrides.R2]\nfile_lines = 500\nreason = "  "\nadr = "{ADR}"\n',
+        '[overrides.R2]\nfile_lines = 500\nreason = "x"\n',
+        f'[overrides.R2]\nfile_lines = "500"\n{OK}',
+        f"[overrides.R2]\nfile_lines = 0\n{OK}",
         f"[overrides.R2]\nfile_lines = -5\n{OK}",
         f"[overrides.R2]\nfile_lines = 250.5\n{OK}",
         f"[overrides.R4]\ncomplexity = true\n{OK}",
@@ -43,26 +39,32 @@ def test_invalid_override_is_a_config_error(body: str) -> None:
 
 def test_override_needs_existing_adr(tmp_path: Path) -> None:
     """Defect: an override cites an ADR that does not exist, so nobody recorded the owner's decision."""
-    repo = _repo(tmp_path, f"[overrides.R6]\ntest_code_ratio = 1.5\n{OK}", {ADR: "x"})
+    repo = _repo(tmp_path, f"[overrides.R2]\nfile_lines = 500\n{OK}")
     (repo / ADR).unlink()
     assert "CONFIG standard.toml" in found(repo)
 
 
 def test_override_applies_and_is_visible(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """Defect: an override is ignored, or it is applied without being shown on the run (hidden loosening)."""
-    plain, over = _repo(tmp_path / "p", ""), _repo(tmp_path / "o", f"[overrides.R6]\ntest_code_ratio = 1.5\n{OK}")
-    assert found(plain) == {"R6 (repo)"}  # default max 1.00 unchanged
-    assert "(max 1.00)" in run_check(plain).budget
-    assert "R6 (repo)" not in found(over)
-    assert "(max 1.50)" in run_check(over).budget
+    big = {"src/pkg/a/big.py": lines(450)}
+    plain, over = _repo(tmp_path / "p", "", big), _repo(tmp_path / "o", f"[overrides.R2]\nfile_lines = 500\n{OK}", big)
+    assert found(plain) == {"R2 src/pkg/a/big.py"}  # default 400 unchanged
+    assert found(over) == set()
     main(["check", "--root", str(over)])
-    assert f"override R6 test_code_ratio=1.5 ({ADR})" in capsys.readouterr().out
+    assert f"override R2 file_lines=500 ({ADR})" in capsys.readouterr().out
+
+
+def test_retired_r6_ratio_override_warns_but_does_not_fail(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Defect: the removed `[overrides.R6] test_code_ratio` breaks the CI of every app repo right after the bump."""
+    repo = _repo(tmp_path, '[overrides.R6]\ntest_code_ratio = 1.5\nreason = "old"\nadr = "docs/adr/gone.md"\n')
+    assert main(["check", "--root", str(repo)]) == 0
+    assert "WARNING R6 test_code_ratio removed (ADR 0003), delete the override" in capsys.readouterr().out
 
 
 def test_size_overrides_apply_and_default_stays(tmp_path: Path) -> None:
     """Defect: R2/R3 limits stay hard-coded, or an override leaks into repos that did not ask for it."""
-    files = {"src/pkg/a/big.py": lines(250), "src/pkg/a/f.py": "def f() -> None:\n" + lines(60, "    x = 1")}
-    body = f"[overrides.R2]\nfile_lines = 300\n{OK}\n[overrides.R3]\nfunction_lines = 80\n{OK}"
+    files = {"src/pkg/a/big.py": lines(450), "src/pkg/a/f.py": "def f() -> None:\n" + lines(60, "    x = 1")}
+    body = f"[overrides.R2]\nfile_lines = 500\n{OK}\n[overrides.R3]\nfunction_lines = 80\n{OK}"
     default, relaxed = found(_repo(tmp_path / "d", "", files)), found(_repo(tmp_path / "r", body, files))
     assert {"R2 src/pkg/a/big.py", "R3 src/pkg/a/f.py"} <= default
     assert not {e for e in relaxed if e.split()[1].startswith("src/pkg/a/")}

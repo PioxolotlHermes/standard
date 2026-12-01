@@ -7,6 +7,8 @@ from standard.model import Key, Violation
 
 BASELINE_FILE = "standard-baseline.json"
 SUMMED_RULES = {"R1", "R5", "R6"}  # count-like; size rules (R2, R3) use the maximum
+RETIRED: frozenset[Key] = frozenset({("R6", "(repo)", "budget")})  # removed by ADR 0003; ignored, never an error
+RETIRED_NOTE = "baseline entry R6 budget removed (ADR 0003), run `standard baseline --shrink` to delete it"
 
 
 def group(violations: list[Violation]) -> dict[Key, list[Violation]]:
@@ -26,11 +28,20 @@ def totals(violations: list[Violation]) -> dict[Key, int]:
     return {key: total(items) for key, items in group(violations).items()}
 
 
-def load(root: Path) -> dict[Key, int]:
+def _rows(root: Path) -> dict[Key, int]:
     path = root / BASELINE_FILE
     if not path.is_file():
         return {}
     return {(e["rule"], e["path"], e["key"]): int(e["value"]) for e in json.loads(path.read_text(encoding="utf-8"))}
+
+
+def load(root: Path) -> dict[Key, int]:
+    """Baseline entries still in force (retired ones are dropped, `baseline --shrink` removes them from the file)."""
+    return {key: value for key, value in _rows(root).items() if key not in RETIRED}
+
+
+def has_retired(root: Path) -> bool:
+    return any(key in RETIRED for key in _rows(root))
 
 
 def write(root: Path, entries: dict[Key, int]) -> None:

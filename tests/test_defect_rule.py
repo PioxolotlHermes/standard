@@ -1,5 +1,8 @@
 from pathlib import Path
 
+import pytest
+
+from standard.engine import run_check
 from tests.helpers import found, lines, write_repo
 
 PY_OK = 'def test_a() -> None:\n    """Defect: the thing breaks."""\n    assert True\n'
@@ -25,9 +28,44 @@ def test_vitest_case_needs_defect_comment(tmp_path: Path) -> None:
     assert "R6 front/a.test.ts" not in errors_good
 
 
-def test_test_budget_cannot_exceed_code(tmp_path: Path) -> None:
-    """Defect: the suite outgrows the code it guards (R6 budget above 1.0)."""
-    over = write_repo(tmp_path / "over", {"src/pkg/a/x.py": "x = 1\n", "tests/test_a.py": PY_OK})
-    under = write_repo(tmp_path / "under", {**CODE, "tests/test_a.py": PY_OK})
-    assert "R6 (repo)" in found(over)
-    assert "R6 (repo)" not in found(under)
+def _py_test(body: str) -> str:
+    return f'import pytest\n\n\ndef test_a() -> None:\n    """Defect: the thing breaks."""\n    {body}\n'
+
+
+@pytest.mark.parametrize(
+    ("body", "bad"),
+    [
+        ("assert 1 == 1", False),
+        ("assert_valid(1)", False),
+        ("self.assertEqual(1, 1)", False),
+        ("with pytest.raises(ValueError):\n        int('x')", False),
+        ("pytest.fail('no')", False),
+        ("x = 1", True),
+        ("print(len('x'))", True),
+    ],
+)
+def test_python_test_needs_an_assertion(tmp_path: Path, body: str, bad: bool) -> None:
+    """Defect: a test that cannot fail (no assert, no raises, no assert helper) passes as protection."""
+    root = write_repo(tmp_path, {**CODE, "tests/test_a.py": _py_test(body)})
+    assert ("R6 tests/test_a.py" in found(root)) is bad
+    if bad:
+        assert "has no assertion (R6: a test must be able to fail)" in run_check(root).errors[0].message
+
+
+@pytest.mark.parametrize(
+    ("body", "bad"),
+    [
+        ("  expect(1).toBe(1);", False),
+        ("  await expect(page).toHaveScreenshot();", False),
+        ("  assertVisible(page);", False),
+        ("  const x = 1;", True),
+        ("  await page.getByRole('button').check();", True),
+    ],
+)
+def test_js_test_needs_an_assertion(tmp_path: Path, body: str, bad: bool) -> None:
+    """Defect: a vitest/Playwright case without expect/assert passes while checking nothing, and the next test's
+    expect is wrongly credited to it."""
+    first = f"// Defect: x breaks.\ntest('x', () => {{\n{body}\n}});\n"
+    text = first + "\n// Defect: y breaks.\ntest('y', () => {\n  expect(2).toBe(2);\n});\n"
+    errors = found(write_repo(tmp_path, {**CODE, "front/a.test.ts": text}))
+    assert ("R6 front/a.test.ts" in errors) is bad

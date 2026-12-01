@@ -3,6 +3,7 @@
 import ast
 import itertools
 import os
+import re
 import shutil
 import subprocess
 from dataclasses import dataclass
@@ -14,6 +15,8 @@ SKIP_DIRS = frozenset(
     | {".ruff_cache", ".pytest_cache", "test-results", "playwright-report", ".tox"}
 )
 GENERATED = ("# generated", "// generated")
+MARKER = re.compile(r"(?:#|//|/\*|<!--)\s*standard:\s*R2\b(.*)$")
+MARKER_SCAN = 5
 GIT = shutil.which("git") or "git"
 
 
@@ -24,10 +27,20 @@ class Source:
     lines: tuple[str, ...]
     is_test: bool
     counted: bool  # hand-written: not generated and not an Alembic migration version
+    marker: tuple[int, str] | None = None  # (line, reason) of a `standard: R2 <reason>` header comment
 
     @property
     def suffix(self) -> str:
         return PurePosixPath(self.rel).suffix
+
+
+def find_marker(lines: tuple[str, ...]) -> tuple[int, str] | None:
+    """The R2 marker in the first MARKER_SCAN lines: (1-based line, reason without comment closers)."""
+    for number, line in enumerate(lines[:MARKER_SCAN], 1):
+        match = MARKER.search(line)
+        if match:
+            return number, match.group(1).replace("*/", "").replace("-->", "").strip(" \t:-—")
+    return None
 
 
 def is_test_path(rel: str) -> bool:
@@ -90,7 +103,8 @@ def load_sources(root: Path, files: list[str], test_globs: tuple[str, ...] = ())
         lines = tuple(text.splitlines())
         generated = bool(lines) and lines[0].strip() in GENERATED
         counted = not generated and not _is_migration(rel)
-        sources.append(Source(rel, text, lines, is_test_path(rel) or _matches(rel, test_globs), counted))
+        is_test = is_test_path(rel) or _matches(rel, test_globs)
+        sources.append(Source(rel, text, lines, is_test, counted, find_marker(lines)))
     return sources
 
 

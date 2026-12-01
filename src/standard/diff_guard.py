@@ -21,6 +21,9 @@ MARKERS = {
     "pytest.mark.ski[p]": re.compile(r"pytest\.mark\.ski[p]"),
     ".ski[p](": re.compile(r"\.ski[p]\("),
     ".onl[y](": re.compile(r"\.onl[y]\("),
+    "standard: R[2] marker": re.compile(
+        r"(?:#|//|/\*|<!--)\s*standard:\s*R[2]\b"
+    ),  # a file-size justification is an exception (ADR 0003)
 }
 HUNK = re.compile(r"^@@ -\S+ \+(\d+)")
 DECISION = "needs Piotrek's decision (tasks ask)"

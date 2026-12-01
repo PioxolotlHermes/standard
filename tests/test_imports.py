@@ -78,6 +78,6 @@ def test_tests_may_import_any_module_but_production_may_not_import_tests(tmp_pat
 
 
 def test_test_support_globs_count_as_tests_for_size(tmp_path: Path) -> None:
-    """Defect: a 250-line test-support file is held to the 200-line production limit."""
-    files = {"front/src/lib/test-support/h.ts": "const a = 1;\n" * 250}
+    """Defect: a 450-line test-support file is held to the 400-line production limit."""
+    files = {"front/src/lib/test-support/h.ts": "const a = 1;\n" * 450}
     assert "R2 front/src/lib/test-support/h.ts" not in found(write_repo(tmp_path, files, TESTS_CONFIG))

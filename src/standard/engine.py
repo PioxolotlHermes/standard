@@ -4,10 +4,10 @@ from pathlib import Path, PurePosixPath
 
 from standard import baseline
 from standard.config import Config, load_config
-from standard.defect_rule import check_budget, check_defects
+from standard.defect_rule import check_defects
 from standard.diff_guard import check_diff
 from standard.drift import check_drift
-from standard.files import list_files, load_sources
+from standard.files import Source, list_files, load_sources
 from standard.model import Report, Violation
 from standard.overrides import missing_adrs
 from standard.r1_imports import check_imports
@@ -47,32 +47,37 @@ def _suppressed(violation: Violation, cfg: Config) -> bool:
     return False
 
 
-def analyze(root: Path, cfg: Config, name: str = CONFIG_FILE) -> tuple[list[Violation], str]:
-    """All violations after exceptions (before the baseline), plus the R6 budget line."""
+def marker_notes(sources: list[Source]) -> tuple[str, ...]:
+    """One visible line per file with an R2 marker (printed on every run, like active overrides)."""
+    return tuple(f"R2 marker {s.rel}:{s.marker[0]} {s.marker[1] or '(no reason)'}" for s in sources if s.marker)
+
+
+def analyze(root: Path, cfg: Config, name: str = CONFIG_FILE) -> tuple[list[Violation], tuple[str, ...]]:
+    """All violations after exceptions (before the baseline), plus the R2 marker lines."""
     files = list_files(root)
     sources = load_sources(root, files, cfg.tests)
-    budget_violations, budget = check_budget(sources, cfg.limits)
     found = (
         check_imports(sources, cfg)
         + check_file_sizes(sources, cfg.limits)
         + check_function_sizes(sources, cfg.limits)
         + check_polish(sources, cfg.texts)
         + check_defects(sources)
-        + budget_violations
         + check_drift(root, files, cfg)
         + config_problems(root, cfg, name)
     )
-    return [v for v in found if not _suppressed(v, cfg)], budget
+    return [v for v in found if not _suppressed(v, cfg)], marker_notes(sources)
 
 
 def run_check(root: Path, config_path: Path | None = None, base: str | None = None) -> Report:
     config_path = config_path or root / CONFIG_FILE
     cfg = load_config(config_path)
-    found, budget = analyze(root, cfg, config_path.name)
+    found, markers = analyze(root, cfg, config_path.name)
     errors, debt = baseline.apply(found, baseline.load(root))
     if base:
         inside = config_path.resolve().is_relative_to(root.resolve())
         rel = config_path.resolve().relative_to(root.resolve()).as_posix() if inside else None
         errors += check_diff(root, base, rel)
     errors.sort(key=lambda v: (v.rule, v.path, v.line))
-    return Report(errors, debt, budget, tuple(item.describe() for item in cfg.overrides))
+    notes = tuple(item.describe() for item in cfg.overrides) + markers
+    retired = (baseline.RETIRED_NOTE,) if baseline.has_retired(root) else ()
+    return Report(errors, debt, notes, cfg.warnings + retired)

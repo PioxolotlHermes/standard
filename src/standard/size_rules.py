@@ -2,20 +2,35 @@
 
 import ast
 from collections.abc import Iterator
+from dataclasses import replace
 
 from standard.files import Source, parse_python
 from standard.model import Violation
 from standard.overrides import Limits
 
+MIN_REASON = 15
+
+
+def _file_size(src: Source, limits: Limits) -> list[Violation]:
+    """A `standard: R2 <reason>` header lifts the limit up to the ceiling; a marker without a reason is void."""
+    size, marker = len(src.lines), src.marker
+    if marker and len(marker[1]) < MIN_REASON:
+        msg = f"R2 marker without a reason (at least {MIN_REASON} characters: why this file cannot be split)"
+        return [Violation("R2", src.rel, marker[0], msg, key="marker"), *_file_size(replace(src, marker=None), limits)]
+    if marker:
+        text = f"{size} lines exceed the {limits.marked_lines}-line ceiling even with an R2 marker; split the file"
+        return (
+            [Violation("R2", src.rel, limits.marked_lines + 1, text, value=size)] if size > limits.marked_lines else []
+        )
+    limit = limits.test_lines if src.is_test else limits.code_lines
+    if size > limit:
+        text = f"{size} lines (limit {limit}); split the file, or justify it with a `standard: R2 <reason>` header"
+        return [Violation("R2", src.rel, limit + 1, text, value=size)]
+    return []
+
 
 def check_file_sizes(sources: list[Source], limits: Limits) -> list[Violation]:
-    out = []
-    for src in sources:
-        limit = limits.test_lines if src.is_test else limits.code_lines
-        if src.counted and len(src.lines) > limit:
-            msg = f"{len(src.lines)} lines (limit {limit}); split the file, never raise the limit"
-            out.append(Violation("R2", src.rel, limit + 1, msg, value=len(src.lines)))
-    return out
+    return [v for src in sources if src.counted for v in _file_size(src, limits)]
 
 
 def python_functions(tree: ast.Module) -> Iterator[tuple[str, ast.FunctionDef | ast.AsyncFunctionDef]]:

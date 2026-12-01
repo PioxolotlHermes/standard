@@ -1,35 +1,84 @@
-"""R6: only critical tests - every test states its `Defect:`; test lines stay within code lines."""
+"""R6: only critical tests - every test states its `Defect:` and contains an assertion (it must be able to fail)."""
 
 import ast
 import re
 
 from standard.files import Source, parse_python
 from standard.model import Violation
-from standard.overrides import Limits
 from standard.size_rules import python_functions
 
 CASE = re.compile(r"""^\s*(?:test|it)(?:\.(?:only|skip|fixme|fail|slow))?\s*\(\s*(?:['"`]([^'"`]*))?""")
+UNCHECKED_CASE = re.compile(r"^\s*(?:test|it)\.(?:skip|fixme)\b")
 JS_SUFFIXES = {".ts", ".tsx", ".js", ".mjs", ".cjs"}
+HELPER_PREFIXES = ("assert_", "check_", "expect_")
+PYTEST_ASSERTING = {"raises", "warns", "fail"}
+# expect(...), expect.soft(...), assert(...), assert.equal(...), helpers assertX/expectX/checkX (not `.check()` actions)
+JS_ASSERTION = re.compile(r"(?<![\w.])(?:expect|assert|check)\w*\s*[(.]|toHaveScreenshot")
+
+
+def _has_python_assertion(func: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+    for node in ast.walk(func):
+        if isinstance(node, ast.Assert):
+            return True
+        if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute | ast.Name)):
+            continue
+        callee = node.func
+        name = callee.attr if isinstance(callee, ast.Attribute) else callee.id
+        owner = callee.value.id if isinstance(callee, ast.Attribute) and isinstance(callee.value, ast.Name) else ""
+        if name.startswith(HELPER_PREFIXES) or (owner == "pytest" and name in PYTEST_ASSERTING):
+            return True
+        if owner in {"self", "cls"} and name.startswith(("assert", "fail")):
+            return True
+    return False
 
 
 def _python_cases(src: Source) -> list[Violation]:
     tree = parse_python(src)
     out = []
     for name, node in python_functions(tree) if tree else ():
-        if node.name.startswith("test_") and "Defect:" not in (ast.get_docstring(node) or ""):
+        if not node.name.startswith("test_"):
+            continue
+        if "Defect:" not in (ast.get_docstring(node) or ""):
             msg = f'test {name} lacks a docstring with "Defect: <what it catches>"'
+            out.append(Violation("R6", src.rel, node.lineno, msg, key=name))
+        if not _has_python_assertion(node):
+            msg = f"test {name} has no assertion (R6: a test must be able to fail)"
             out.append(Violation("R6", src.rel, node.lineno, msg, key=name))
     return out
 
 
+def _indent(line: str) -> int:
+    return len(line) - len(line.lstrip())
+
+
+def _js_block(lines: tuple[str, ...], start: int) -> list[str]:
+    """Lines of the test starting at `start`: up to its closing line at the same indentation (heuristic, see below)."""
+    base, block = _indent(lines[start]), [lines[start]]
+    for line in lines[start + 1 :]:
+        if line.strip() and _indent(line) <= base:
+            if line.lstrip().startswith(("}", ")")):
+                block.append(line)
+            break
+        block.append(line)
+    return block
+
+
 def _js_cases(src: Source) -> list[Violation]:
+    """JS/TS cases. The assertion check is a formatter-style heuristic, not a parser: a test spans from its
+    `test(`/`it(` line to the closing `})` at the same indentation, so unformatted code (a whole test on one line
+    followed by more lines, or a body indented like the opener) may be mis-measured; `test.each(...)(` is not seen."""
     out = []
     for number, line in enumerate(src.lines):
         match = CASE.match(line)
+        if not match:
+            continue
+        title = match.group(1) or "test"
         window = src.lines[max(0, number - 3) : number + 2]
-        if match and not any("Defect:" in text for text in window):
-            title = match.group(1) or "test"
+        if not any("Defect:" in text for text in window):
             out.append(Violation("R6", src.rel, number + 1, f'test "{title}" lacks a // Defect: comment', key=title))
+        if not UNCHECKED_CASE.match(line) and not JS_ASSERTION.search("\n".join(_js_block(src.lines, number))):
+            msg = f'test "{title}" has no assertion (R6: a test must be able to fail)'
+            out.append(Violation("R6", src.rel, number + 1, msg, key=title))
     return out
 
 
@@ -43,20 +92,3 @@ def check_defects(sources: list[Source]) -> list[Violation]:
         elif src.suffix in JS_SUFFIXES:
             out += _js_cases(src)
     return out
-
-
-def check_budget(sources: list[Source], limits: Limits) -> tuple[list[Violation], str]:
-    """Test lines must not exceed code lines times the ratio (hand-written, same exemptions as R2)."""
-    tests = sum(len(s.lines) for s in sources if s.counted and s.is_test)
-    code = sum(len(s.lines) for s in sources if s.counted and not s.is_test)
-    ratio = tests / code if code else (0.0 if not tests else float("inf"))
-    text = f"R6 budget: test lines {tests} / code lines {code} = {ratio:.2f} (max {limits.test_code_ratio:.2f})"
-    # baselinable: key "budget", value = lines by which the suite exceeds the code (may only shrink)
-    bad = (
-        []
-        if ratio <= limits.test_code_ratio
-        else [
-            Violation("R6", "(repo)", 0, text, key="budget", value=max(1, tests - round(code * limits.test_code_ratio)))
-        ]
-    )
-    return bad, text

@@ -4,7 +4,7 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
-from standard.overrides import Limits, Override, OverrideError, effective_limits, parse_overrides
+from standard.overrides import Limits, Override, OverrideError, effective_limits, parse_overrides, retired_overrides
 
 
 class ConfigError(Exception):
@@ -31,6 +31,7 @@ class Config:
     exemptions: tuple[Exemption, ...] = ()
     format: bool = False  # [tool.standard] format = true: the repo is formatted, `ruff format --check` is enforced
     overrides: tuple[Override, ...] = ()  # [overrides.<rule>]: per-repo thresholds, each with reason + ADR
+    warnings: tuple[str, ...] = ()  # obsolete settings that no longer have an effect (printed, never an error)
 
     @property
     def limits(self) -> Limits:
@@ -86,6 +87,7 @@ def parse_config(text: str) -> Config:
         exemptions=exemptions,
         format=data.get("tool", {}).get("standard", {}).get("format") is True,
         overrides=overrides,
+        warnings=retired_overrides(data.get("overrides")),
     )
 
 
