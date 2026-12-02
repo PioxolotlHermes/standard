@@ -41,10 +41,20 @@ def test_only_fixable_high_findings_and_secrets_fail(tmp_path: Path) -> None:
 def test_ignore_needs_reason_and_unexpired_date(tmp_path: Path) -> None:
     """Defect: an ignore without reason/expiry, or one past its date, keeps hiding a vulnerability forever."""
     reports(tmp_path, osv_report("9.8", fixed=True))
-    entry = '[[ignore]]\nid = "CVE-1"\nreason = "not reachable"\nexpires = "{}"\n'
+    entry = '[[ignore]]\nid = "CVE-1"\nreason = "not reachable"\ntask = "T-114"\nexpires = "{}"\n'
     assert run(tmp_path, entry.format("2026-12-31")) == []
     assert len(run(tmp_path, entry.format("2026-11-01"))) == 2  # the expired entry and the finding it no longer hides
     assert len(run(tmp_path, entry.format("").replace('reason = "not reachable"', ""))) == 2
+
+
+def test_ignore_needs_an_owning_task(tmp_path: Path) -> None:
+    """Defect: an exception nobody owns (no T-NNN, or free text) hides a vulnerability, never revisited (R10)."""
+    reports(tmp_path, osv_report("9.8", fixed=True))
+    entry = '[[ignore]]\nid = "CVE-1"\nreason = "not reachable"\n{}expires = "2026-12-31"\n'
+    assert run(tmp_path, entry.format('task = "T-114"\n')) == []
+    for task in ("", 'task = "later"\n', 'task = ""\n'):
+        problems = run(tmp_path, entry.format(task))
+        assert len(problems) == 2 and "needs task" in problems[0]  # the entry is invalid and hides nothing
 
 
 def test_missing_report_fails_the_gate(tmp_path: Path, capsys: Any) -> None:
