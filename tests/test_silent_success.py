@@ -3,6 +3,8 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from standard.cli import main
 from tests.helpers import CONFIG, commit, found, git_init, lines, write_repo
 
@@ -58,6 +60,16 @@ def test_python_syntax_error_is_reported(tmp_path: Path) -> None:
     """Defect: a .py file that does not parse skips R1/R3/R6 for that file without a word."""
     root = write_repo(tmp_path, {"src/pkg/a/x.py": "def broken(:\n    pass\n"})
     assert found(root) == {"PARSE src/pkg/a/x.py"}
+
+
+@pytest.mark.parametrize("suffix", [".jsx", ".mts", ".cts"])
+def test_less_common_js_suffixes_are_code(tmp_path: Path, suffix: str) -> None:
+    """Defect: a .jsx/.mts/.cts file of any size, in Polish, without Defect: passes every rule."""
+    test = "test('a', () => {\n  run();\n});\n"
+    files = {f"web/big{suffix}": lines(401, "const za" + chr(0x17C) + " = 1;"), f"web/x.test{suffix}": test}
+    assert {f"R2 web/big{suffix}", f"R5 web/big{suffix}", f"R6 web/x.test{suffix}"} <= found(
+        write_repo(tmp_path, files)
+    )
 
 
 def test_diff_guard_works_when_root_is_a_subdirectory(tmp_path: Path) -> None:

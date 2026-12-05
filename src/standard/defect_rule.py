@@ -3,18 +3,22 @@
 import ast
 import re
 
-from standard.files import Source, parse_python
+from standard.files import JS_EXT, Source, parse_python
 from standard.model import Violation
 from standard.size_rules import python_functions
 
 CASE = re.compile(r"""^\s*(?:test|it)(?:\.(?:only|skip|fixme|fail|slow))?\s*\(\s*(?:['"`]([^'"`]*))?""")
 UNCHECKED_CASE = re.compile(r"^\s*(?:test|it)\.(?:skip|fixme)\b")
 CONTINUES = ("{", "(", "[", ",", "=>")
-JS_SUFFIXES = {".ts", ".tsx", ".js", ".mjs", ".cjs"}
 HELPER_PREFIXES = ("assert_", "check_", "expect_")
+NOT_ASSERTING = {"check_call", "check_output"}  # subprocess: runs a command, asserts nothing about the code under test
 PYTEST_ASSERTING = {"raises", "warns", "fail"}
-# expect(...), expect.soft(...), assert(...), assert.equal(...), helpers assertX/expectX/checkX (not `.check()` actions)
-JS_ASSERTION = re.compile(r"(?<![\w.])(?:expect|assert|check)\w*\s*[(.]|toHaveScreenshot")
+# expect(...), expect.soft(...), assert(...), assert.equal(...), helpers assertX/expectX/checkX called as functions;
+# not `.check()` actions, `checkbox.click()` or `expected.length`
+JS_ASSERTION = re.compile(
+    r"(?<![\w.])(?:(?:expect|assert)(?:\.\w+)*\s*\(|(?:expect|assert|check)[A-Z_]\w*\s*\()|toHaveScreenshot"
+)
+DEFECT = re.compile(r"Defect:\s*\S")  # `Defect:` followed by what the test catches, not left empty
 
 
 def _has_python_assertion(func: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
@@ -26,7 +30,9 @@ def _has_python_assertion(func: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
         callee = node.func
         name = callee.attr if isinstance(callee, ast.Attribute) else callee.id
         owner = callee.value.id if isinstance(callee, ast.Attribute) and isinstance(callee.value, ast.Name) else ""
-        if name.startswith(HELPER_PREFIXES) or (owner == "pytest" and name in PYTEST_ASSERTING):
+        if (name.startswith(HELPER_PREFIXES) and name not in NOT_ASSERTING) or (
+            owner == "pytest" and name in PYTEST_ASSERTING
+        ):
             return True
         if owner in {"self", "cls"} and name.startswith(("assert", "fail")):
             return True
@@ -39,7 +45,7 @@ def _python_cases(src: Source) -> list[Violation]:
     for name, node in python_functions(tree) if tree else ():
         if not node.name.startswith("test_"):
             continue
-        if "Defect:" not in (ast.get_docstring(node) or ""):
+        if not DEFECT.search(ast.get_docstring(node) or ""):
             msg = f'test {name} lacks a docstring with "Defect: <what it catches>"'
             out.append(Violation("R6", src.rel, node.lineno, msg, key=name))
         if not _has_python_assertion(node):
@@ -79,7 +85,7 @@ def _js_cases(src: Source) -> list[Violation]:
             continue
         title = match.group(1) or "test"
         window = src.lines[max(0, number - 3) : number + 2]
-        if not any("Defect:" in text for text in window):
+        if not any(DEFECT.search(text) for text in window):
             out.append(Violation("R6", src.rel, number + 1, f'test "{title}" lacks a // Defect: comment', key=title))
         if not UNCHECKED_CASE.match(line) and not JS_ASSERTION.search("\n".join(_js_block(src.lines, number))):
             msg = f'test "{title}" has no assertion (R6: a test must be able to fail)'
@@ -94,6 +100,6 @@ def check_defects(sources: list[Source]) -> list[Violation]:
             continue
         if src.suffix == ".py":
             out += _python_cases(src)
-        elif src.suffix in JS_SUFFIXES:
+        elif src.suffix in JS_EXT:
             out += _js_cases(src)
     return out

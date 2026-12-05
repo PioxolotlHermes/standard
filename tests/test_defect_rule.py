@@ -18,6 +18,14 @@ def test_pytest_function_needs_defect_docstring(tmp_path: Path) -> None:
     assert "R6 tests/test_a.py" not in found(good)
 
 
+def test_empty_defect_is_no_defect(tmp_path: Path) -> None:
+    """Defect: a bare `Defect:` with nothing after it satisfies R6 without stating what the test catches."""
+    py = PY_OK.replace("Defect: the thing breaks.", "Defect:")
+    js = "// Defect:\ntest('x', () => {\n  expect(1).toBe(1);\n});\n"
+    errors = found(write_repo(tmp_path, {**CODE, "tests/test_a.py": py, "front/a.test.ts": js}))
+    assert {"R6 tests/test_a.py", "R6 front/a.test.ts"} <= errors
+
+
 def test_vitest_case_needs_defect_comment(tmp_path: Path) -> None:
     """Defect: vitest/Playwright cases escape R6 because only pytest was inspected."""
     bad = "test('x', () => {\n  expect(1).toBe(1);\n});\n"
@@ -42,6 +50,9 @@ def _py_test(body: str) -> str:
         ("pytest.fail('no')", False),
         ("x = 1", True),
         ("print(len('x'))", True),
+        ("check_valid(1)", False),
+        ("subprocess.check_call(['true'])", True),
+        ("subprocess.check_output(['true'])", True),
     ],
 )
 def test_python_test_needs_an_assertion(tmp_path: Path, body: str, bad: bool) -> None:
@@ -67,6 +78,11 @@ def test_js_wrapped_opener_keeps_its_body(tmp_path: Path) -> None:
         ("  assertVisible(page);", False),
         ("  const x = 1;", True),
         ("  await page.getByRole('button').check();", True),
+        ("  expect.soft(x).toBe(1);", False),
+        ("  assert.equal(1, 1);", False),
+        ("  checkVisible(page);", False),
+        ("  checkbox.click();", True),
+        ("  const n = expected.length;", True),
     ],
 )
 def test_js_test_needs_an_assertion(tmp_path: Path, body: str, bad: bool) -> None:

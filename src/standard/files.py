@@ -9,7 +9,10 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
-CODE_EXT = frozenset({".py", ".ts", ".tsx", ".js", ".mjs", ".cjs", ".svelte"})
+JS_EXT = frozenset({".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"})
+CODE_EXT = frozenset({".py", ".svelte"}) | JS_EXT
+# `x.test.mjs`/`.cjs` (node:test) are not counted as tests yet: that turns existing repos red (decision pending)
+TEST_JS_EXT = JS_EXT - {".mjs", ".cjs"}
 SKIP_DIRS = frozenset(
     {".git", "node_modules", ".venv", "venv", "__pycache__", ".svelte-kit", "build", "dist", ".mypy_cache"}
     | {".ruff_cache", ".pytest_cache", "test-results", "playwright-report", ".tox"}
@@ -48,7 +51,7 @@ def is_test_path(rel: str) -> bool:
     name = path.name
     if "tests" in path.parts[:-1] or any(part.startswith("e2e") for part in path.parts[:-1]):
         return True
-    if name.endswith((".test.ts", ".spec.ts", ".test.js", ".spec.js", ".test.tsx", ".spec.tsx")):
+    if any(name.endswith(f"{kind}{ext}") for kind in (".test", ".spec") for ext in TEST_JS_EXT):
         return True
     return name.startswith("test_") and name.endswith(".py")
 

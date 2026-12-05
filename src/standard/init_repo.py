@@ -27,8 +27,9 @@ def render_config(packages: list[str], fronts: list[str]) -> str:
 def init_repo(root: Path, packages: list[str], fronts: list[str]) -> list[str]:
     """Write standard.toml, an empty baseline and the synced configs; returns the files written."""
     target = root / CONFIG_FILE
-    if target.exists():
-        raise ConfigError(f"{target} already exists; init only creates new repos")
+    for existing in (target, root / BASELINE_FILE):
+        if existing.exists():
+            raise ConfigError(f"{existing} already exists; init only creates new repos")
     text = render_config(packages or detect_packages(root), fronts)
     target.write_text(text, encoding="utf-8")
     (root / BASELINE_FILE).write_text("[]\n", encoding="utf-8")

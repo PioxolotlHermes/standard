@@ -1,4 +1,7 @@
 import json
+import re
+import shutil
+import subprocess
 import tomllib
 from pathlib import Path
 
@@ -65,6 +68,22 @@ def test_unadopted_format_is_baselinable_debt(tmp_path: Path) -> None:
     assert found(root) == set()
     (root / "standard.toml").write_text(FORMAT_ON, encoding="utf-8")
     assert "BASELINE pyproject.toml" in found(root)  # the stale entry: the ratchet keeps the adoption
+
+
+def test_ci_flag_helper_reads_the_tools_json(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Defect: the CI `flag` helper misreads `standard tools --json` (e.g. a format change), so lint is skipped."""
+    template = (Path(__file__).resolve().parents[1] / "templates/woodpecker-standard-step.yaml").read_text("utf-8")
+    helper = next(line.strip() for line in template.splitlines() if line.strip().startswith("flag()"))
+    root = write_repo(tmp_path, {"pyproject.toml": FULL.replace(', "mypy==2.4.1"', "")}, FORMAT_ON)
+    assert main(["tools", "--root", str(root), "--json"]) == 0
+    (tmp_path / "tools.json").write_text(capsys.readouterr().out, encoding="utf-8")
+    script = re.sub(r"\S*/tools\.json", str(tmp_path / "tools.json"), helper)
+    shell = shutil.which("sh") or "/bin/sh"
+    for tool, adopted in (("ruff", True), ("format", True), ("mypy", False)):
+        run = subprocess.run(
+            [shell, "-c", f'{script}\nflag "$1"', "sh", tool], check=False, env={"PATH": "/usr/bin:/bin"}
+        )
+        assert (run.returncode == 0) is adopted, tool
 
 
 def test_catalog_is_a_register_with_one_library_per_purpose() -> None:
