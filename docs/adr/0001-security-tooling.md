@@ -3,11 +3,13 @@
 Status: accepted (T-138). Date: 2026-11-28.
 
 ## Context
+
 Repos pin dependencies (uv.lock, requirements.txt, package-lock.json, pnpm-lock.yaml) and some build images from a
 Dockerfile. Nothing checked them for known vulnerabilities or leaked secrets, and one repo (snake) ran an ad-hoc
 `npm audit`. We want a minimal, uniform toolset: one tool per purpose, running in Woodpecker without docker.sock.
 
 ## Decision
+
 | Purpose | Tool | Why |
 |---|---|---|
 | Dependency vulnerabilities | osv-scanner (Google) | one scanner and one database (OSV) for Python and npm lockfiles, no per-ecosystem tools (pip-audit, npm audit); static binary image |
@@ -28,6 +30,7 @@ Normal pushes skip them (green in seconds); gitleaks and the gate run every time
 the image push; a failing gate does.
 
 ## Amendment (T-138, 2026-11-28): permanent ignore for verified secret false positives
+
 gitleaks scans the whole git history and history cannot be changed, so an expiring ignore for a false positive there
 only makes the nightly run red later without any new information. Decision (CORI): a secret finding verified as a
 false positive may be ignored by its gitleaks fingerprint with a mandatory `reason` and `kind = "false-positive"`
@@ -38,6 +41,7 @@ Reports go to `.security/`, which repos keep in `.gitignore` (`standard sync` ad
 `git status` keep working.
 
 ## Consequences
+
 - A new HIGH advisory turns the nightly run red until the dependency is bumped or an expiring ignore is reviewed.
 - osv-scanner reads advisories online (deps.dev / osv.dev); steps have internet egress.
 - Not covered: SAST, license checks, runtime image scan of the pushed image (needs registry credentials in the scan step).

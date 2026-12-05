@@ -31,6 +31,9 @@ class Config:
     exemptions: tuple[Exemption, ...] = ()
     format: bool = False  # [tool.standard] format = true: the repo is formatted, `ruff format --check` is enforced
     overrides: tuple[Override, ...] = ()  # [overrides.<rule>]: per-repo thresholds, each with reason + ADR
+    markdown_skip: tuple[str, ...] = ()  # [markdown] skip: globs of markdown files R11 does not check
+    external_ignore: tuple[str, ...] = ()  # [markdown] external_ignore: URL prefixes `--external` does not ask
+    frontmatter: tuple[tuple[str, tuple[str, ...]], ...] = ()  # [[markdown.frontmatter]]: (glob, required keys)
     warnings: tuple[str, ...] = ()  # obsolete settings that no longer have an effect (printed, never an error)
 
     @property
@@ -57,6 +60,17 @@ def _strings(value: object) -> tuple[str, ...]:
 def _core(value: object) -> tuple[tuple[str, str], ...]:
     items = value if isinstance(value, list) else []
     return tuple((str(i.get("name", "")), str(i.get("adr", ""))) for i in items if isinstance(i, dict))
+
+
+def _frontmatter(value: object) -> tuple[tuple[str, tuple[str, ...]], ...]:
+    """`[[markdown.frontmatter]]` entries: `glob` + `required` keys, both mandatory."""
+    items = value if isinstance(value, list) else []
+    out = []
+    for item in items:
+        if not isinstance(item, dict) or not item.get("glob") or not isinstance(item.get("required"), list):
+            raise ConfigError('[[markdown.frontmatter]] needs glob = "..." and required = ["key", ...]')
+        out.append((str(item["glob"]), _strings(item["required"])))
+    return tuple(out)
 
 
 def parse_config(text: str) -> Config:
@@ -87,6 +101,9 @@ def parse_config(text: str) -> Config:
         exemptions=exemptions,
         format=data.get("tool", {}).get("standard", {}).get("format") is True,
         overrides=overrides,
+        markdown_skip=_strings(data.get("markdown", {}).get("skip")),
+        external_ignore=_strings(data.get("markdown", {}).get("external_ignore")),
+        frontmatter=_frontmatter(data.get("markdown", {}).get("frontmatter")),
         warnings=retired_overrides(data.get("overrides")),
     )
 

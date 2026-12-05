@@ -8,6 +8,7 @@ from standard.defect_rule import check_defects
 from standard.diff_guard import check_diff
 from standard.drift import check_drift
 from standard.files import Source, list_files, load_sources
+from standard.md_rule import check_external, check_markdown
 from standard.model import Report, Violation
 from standard.overrides import missing_adrs
 from standard.r1_imports import check_imports
@@ -63,16 +64,28 @@ def analyze(root: Path, cfg: Config, name: str = CONFIG_FILE) -> tuple[list[Viol
         + check_polish(sources, cfg.texts)
         + check_defects(sources)
         + check_drift(root, files, cfg)
+        + check_markdown(root, files, cfg)
         + config_problems(root, cfg, name)
     )
     return [v for v in found if not _suppressed(v, cfg)], marker_notes(sources)
 
 
-def run_check(root: Path, config_path: Path | None = None, base: str | None = None) -> Report:
+def run_check(
+    root: Path,
+    config_path: Path | None = None,
+    base: str | None = None,
+    external: bool = False,
+    cache: Path | None = None,
+) -> Report:
+    """`external` adds the R11 online URL check (never baselined; meant for a nightly cron, not per-push CI)."""
     config_path = config_path or root / CONFIG_FILE
     cfg = load_config(config_path)
     found, markers = analyze(root, cfg, config_path.name)
     errors, debt = baseline.apply(found, baseline.load(root))
+    online: tuple[str, ...] = ()
+    if external:
+        dead, online = check_external(root, list_files(root), cfg, cache)
+        errors += [v for v in dead if not _suppressed(v, cfg)]
     if base:
         inside = config_path.resolve().is_relative_to(root.resolve())
         rel = config_path.resolve().relative_to(root.resolve()).as_posix() if inside else None
@@ -80,4 +93,4 @@ def run_check(root: Path, config_path: Path | None = None, base: str | None = No
     errors.sort(key=lambda v: (v.rule, v.path, v.line))
     notes = tuple(item.describe() for item in cfg.overrides) + markers
     retired = (baseline.RETIRED_NOTE,) if baseline.has_retired(root) else ()
-    return Report(errors, debt, notes, cfg.warnings + retired)
+    return Report(errors, debt, notes, cfg.warnings + retired + online)

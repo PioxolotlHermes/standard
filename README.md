@@ -18,6 +18,7 @@ only shrink.
 | R8 | Shared tooling: `ruff.standard.toml`, `eslint.standard.js`, mypy strict, dev tools pinned exactly (not-yet-adopted tools and floating pins can be baselined; stale synced copies cannot) | checker (drift) |
 | R9 | Dependencies must be registered in `src/standard/configs/catalog.toml` with a purpose; one library per purpose (a second one needs `duplicate_of_ok = "<reason>"`) | checker |
 | R10 | A repo that builds an image scans the image it builds in CI (kaniko tarball + `trivy image --input`) and fails on fixable HIGH/CRITICAL; an exception needs `id`, `reason`, `task` (T-NNN), `expires` in `security-ignore.toml` (ADR 0004) | CI template + `standard security-gate` |
+| R11 | Markdown (every tracked `*.md`): structure (H1 first unless the frontmatter has `title`, one H1, no heading level jumps, blank lines around headings/fences and before lists, closed fences, no trailing whitespace except a 2-space hard break, final newline), relative links and `#anchors` resolve (GitHub slugs, Polish letters kept), frontmatter is valid YAML without duplicate keys (+ optional required keys per glob). Line length is not checked (ADR 0005) | checker; `standard fix --rule R11`; `--external` for URLs |
 
 ## Usage
 
@@ -29,6 +30,8 @@ standard check --config path/to/x.toml   # config outside the repo (read-only pr
 standard baseline [--shrink]             # write / shrink standard-baseline.json
 standard sync                            # copy shared configs into the repo
 standard tools --json                    # adopted lint tools: {"ruff": bool, "format": bool, "mypy": bool}
+standard fix --rule R11                  # safe markdown rewrites: trailing whitespace, final newline, blank lines
+standard check --external                # + R11 http(s) URLs online (nightly cron only, never per-push CI)
 ```
 
 Output is one line per violation: `RULE path:line message`; exit code 1 on any error. A baselined violation passes while it
@@ -42,6 +45,32 @@ ruff = `ruff` dev dependency + `[tool.ruff] extend = "ruff.standard.toml"`; form
 
 Libraries: a dependency missing from the catalog is an R9 error. To add one, commit it to `catalog.toml` with a `purpose`. Front lint (ESLint, svelte-check, vitest) stays in the repo's
 own job.
+
+## Markdown (R11)
+
+Checked offline on every run, one violation per file and check (the key is the check name, so the baseline ratchets
+each one separately): `heading-first`, `heading-single-h1`, `heading-increment`, `blank-around-heading`,
+`blank-around-fence`, `blank-before-list`, `fence-unclosed`, `trailing-whitespace`, `final-newline`, `link-file`,
+`link-anchor`, `frontmatter`. Pure stdlib (no markdownlint/Node, no PyYAML): the frontmatter check flags only what YAML
+rejects (`key: a: b`, a bare `-` value, unclosed quotes or `[`, tabs, a key line without a parent, duplicate keys).
+
+- Skipped: files outside git (`.gitignore`), `node_modules/`, `.venv/`, `vendor/`, `third_party/`, `fixtures/`,
+  `testdata/`, files with a `<!-- generated ... -->` / `<!-- generowane ... nie edytować -->` comment in the first 5
+  lines after the frontmatter, and the globs in `[markdown] skip` of `standard.toml` (e.g. a tool-written `CHANGELOG.md`).
+- Links: inline links, images and reference definitions outside code. A relative path must exist (a link leaving the
+  repo is not judged); an anchor into a markdown file must match a heading slug (GitHub rules: lowercase, punctuation
+  dropped, Polish letters kept, duplicates `-1`, `-2`) or an HTML `id`/`name`. An anchor that only lost its diacritics gets
+  a hint with the GitHub anchor. Wikilinks `[[...]]` are not checked (ObsidianHermes has its own lint for them).
+- Frontmatter schema (optional): `[[markdown.frontmatter]]` with `glob` and `required = ["title", ...]`.
+- Rollout of an existing repo: `standard fix --rule R11`, review the diff, then `standard baseline` for what needs a
+  human (links, headings, frontmatter); new problems fail like any other rule.
+
+External URLs (`standard check --external [--cache FILE]`): HEAD (GET when refused) with a 10 s timeout, 8 in
+parallel, redirects followed. 404/410 is an error (never baselined), other 4xx/5xx and network failures are `WARNING`
+lines only; live URLs are cached for 7 days (default `~/.cache/pioxolotl-standard/links.json`). URL prefixes in
+`[markdown] external_ignore` are not asked (private GitHub repos answer 404 without a login). It is flaky by nature, so
+it does not run in the per-push step; run it from a nightly cron pipeline, e.g. a step with `when: [{event: cron}]` and
+`uvx --python 3.15 --from "git+https://github.com/PioxolotlHermes/standard@$STANDARD_REF" standard check --external`.
 
 ## Security scans (component security testing)
 

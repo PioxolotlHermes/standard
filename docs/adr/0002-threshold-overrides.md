@@ -3,11 +3,13 @@
 Status: accepted (T-138). Date: 2026-11-28. Decision: Piotrek (owner).
 
 ## Context
+
 Thresholds (R2 200/300 lines, R3 50 lines, R4 complexity 12, R6 test/code ratio 1.0) were hard-coded and equal for every
 repo. A repo whose remaining tests are all critical (cori-core) cannot shrink below its ratio without deleting valuable
 tests, and the only outlet was a baseline entry, which never ends and hides the reason.
 
 ## Decision
+
 A repo may set `[overrides.<rule>]` in `standard.toml` (keys: R2 `file_lines`/`test_file_lines`, R3 `function_lines`,
 R4 `complexity`, R6 `test_code_ratio`). Overrides may relax or tighten.
 
@@ -19,9 +21,11 @@ R4 `complexity`, R6 `test_code_ratio`). Overrides may relax or tighten.
 - Defaults are unchanged; the defaults themselves change only in this repo on the owner's decision.
 
 ## Update (ADR 0003, 2026-11-30)
+
 R2 defaults are now 400/600 and the R6 `test_code_ratio` override was removed together with the R6 ratio limit; a leftover
 `[overrides.R6] test_code_ratio` only produces a warning. See `0003-r6-r2-revision.md`.
 
 ## Consequences
+
 A deviation is explicit, justified, reviewed in the repo's diff (R7 flags standard.toml changes) and visible in CI logs.
 An override does not replace splitting code: agents never add one on their own.

@@ -3,12 +3,14 @@
 Status: accepted. Data: 2026-11-30. Decyzja: Piotrek (owner).
 
 ## Kontekst
+
 - R6 ograniczał linie testów do linii kodu (`test_code_ratio`). Limit wymuszał kasowanie testów, nie ich poprawianie - np. w
   repo `home` commit „delete tests without a Defect… shrink baseline". Wartościowe testy znikały, żeby zmieścić się w stosunku.
 - R2 (200 linii kodu, 300 testów) wymuszał sztuczne podziały, np. `pl.ts` → `pl-panel.ts`, a pliki danych i tak dostawały
   wyjątki około 400 linii na liście `[[exceptions]]`, która jest daleko od pliku i nie mówi nic o powodzie przy czytaniu kodu.
 
 ## Decyzja
+
 Piotrek: „1a ale nie przesadzaj z testami bo powstają testy nie testujące niczego" oraz „2a ale pewnie jakieś pliki będą
 wymagały wyjątków może znacznik na początku pliku z uzasadnieniem czy coś".
 
@@ -26,6 +28,7 @@ wymagały wyjątków może znacznik na początku pliku z uzasadnieniem czy coś"
    `[[exceptions]]` dla R2 nadal działają, ale zalecany jest znacznik.
 
 ## Konsekwencje
+
 - Repo aplikacji po podbiciu SHA usuwają `[overrides.R6]` i wpis baseline `R6 budget`; do tego czasu checker tylko
   ostrzega (`WARNING R6 test_code_ratio removed (ADR 0003), delete the override`), nie przerywa CI.
 - Wyjątki R2 z `standard.toml` zamieniają się na znaczniki w nagłówkach plików (z decyzją Piotrka na każdy).
