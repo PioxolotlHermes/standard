@@ -7,7 +7,7 @@ from standard.config import Config, load_config
 from standard.defect_rule import check_defects
 from standard.diff_guard import check_diff
 from standard.drift import check_drift
-from standard.files import Source, list_files, load_sources
+from standard.files import Source, list_files, load_sources, parse_python
 from standard.md_rule import check_external, check_markdown
 from standard.model import Report, Violation
 from standard.overrides import missing_adrs
@@ -28,8 +28,8 @@ def config_problems(root: Path, cfg: Config, name: str) -> list[Violation]:
                 )
             )
     for item in cfg.exemptions:
-        if not item.reason:
-            msg = f"exception {item.rule} {item.path} has no reason"
+        if not (item.rule and item.path and item.reason):
+            msg = f"exception {item.rule or '?'} {item.path or '?'} needs rule, path and reason (it suppresses nothing)"
             out.append(Violation("CONFIG", name, 0, msg, baselinable=False))
     for ovr in missing_adrs(root, cfg.overrides):
         msg = f"override {ovr.rule} {ovr.key} needs an existing ADR with the owner's decision (adr = {ovr.adr!r})"
@@ -41,11 +41,22 @@ def _suppressed(violation: Violation, cfg: Config) -> bool:
     for item in cfg.exemptions:
         if (
             item.reason
+            and item.path
             and item.rule == violation.rule
-            and (PurePosixPath(violation.path).full_match(item.path) or violation.key == item.path)
+            and (PurePosixPath(violation.path).full_match(item.path) or (violation.key and violation.key == item.path))
         ):
             return True
     return False
+
+
+def syntax_problems(sources: list[Source]) -> list[Violation]:
+    """A Python file that does not parse would silently skip R1/R3/R6."""
+    msg = "python file does not parse: R1/R3/R6 cannot check it"
+    return [
+        Violation("PARSE", s.rel, 0, msg, baselinable=False)
+        for s in sources
+        if s.suffix == ".py" and not parse_python(s)
+    ]
 
 
 def marker_notes(sources: list[Source]) -> tuple[str, ...]:
@@ -66,6 +77,7 @@ def analyze(root: Path, cfg: Config, name: str = CONFIG_FILE) -> tuple[list[Viol
         + check_drift(root, files, cfg)
         + check_markdown(root, files, cfg)
         + config_problems(root, cfg, name)
+        + syntax_problems(sources)
     )
     return [v for v in found if not _suppressed(v, cfg)], marker_notes(sources)
 

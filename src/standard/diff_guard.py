@@ -66,7 +66,8 @@ def _marker_violations(root: Path, base: str) -> list[Violation]:
 
 
 def _show(root: Path, base: str, rel: str) -> str | None:
-    proc = _git(root, "show", f"{base}:{rel}")
+    """`rel` at `base`; `./` resolves it from `root`, which may be below the git toplevel."""
+    proc = _git(root, "show", f"{base}:./{rel}")
     return proc.stdout if proc.returncode == 0 else None
 
 
@@ -96,8 +97,10 @@ def _baseline_rows(text: str) -> dict[tuple[str, str, str], int]:
     return {(e["rule"], e["path"], e["key"]): int(e["value"]) for e in json.loads(text)}
 
 
-def _baseline_violations(root: Path, base: str) -> list[Violation]:
+def _baseline_violations(root: Path, base: str, config_rel: str | None) -> list[Violation]:
     old, new = _show(root, base, BASELINE_FILE), root / BASELINE_FILE
+    if old is None and config_rel and _show(root, base, config_rel) is not None:
+        old = "[]"  # adopted at base without a baseline file: any entry now is new debt
     if old is None or not new.is_file():
         return []
     before = _baseline_rows(old)
@@ -115,4 +118,4 @@ def check_diff(root: Path, base: str, config_rel: str | None) -> list[Violation]
         return [Violation("R7", "(diff)", 0, str(exc), baselinable=False)]
     if config_rel:
         out += _exception_violations(root, base, config_rel)
-    return out + _baseline_violations(root, base)
+    return out + _baseline_violations(root, base, config_rel)
