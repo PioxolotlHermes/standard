@@ -13,7 +13,7 @@ only shrink.
 | R3 | Python functions <= 50 lines (override: `function_lines`) | checker (front: ESLint) |
 | R4 | Cyclomatic complexity <= 12 (override: `complexity`) | ruff C90 / ESLint `complexity` (via shared configs) |
 | R5 | Code in English; Polish letters only in `[texts]` globs | checker |
-| R6 | Only critical tests: each states `Defect:` and contains an assertion (`assert`, `pytest.raises/warns/fail`, `self.assert*`, helper `assert_*`/`check_*`/`expect_*`; JS: `expect`, `assert*`, `check*`, `toHaveScreenshot`), so it can fail. No limit on the amount of tests (ADR 0003) | checker |
+| R6 | Only critical tests: each states `Defect: <what it catches>` (not empty) and contains an assertion (`assert`, `pytest.raises/warns/fail`, `self.assert*`, helper `assert_*`/`check_*`/`expect_*` except `subprocess.check_call/check_output`; JS: `expect(`, `expect.x(`, `assert(`, `assert.x(`, helpers `assertX(`/`expectX(`/`checkX(`, `toHaveScreenshot`), so it can fail. `x.test.mjs`/`.cjs` are not counted as tests yet. No limit on the amount of tests (ADR 0003) | checker |
 | R7 | New suppressions (noqa, type: ignore, mypy ignore-errors, eslint-disable, ts-ignore/expect-error/nocheck, skip/xfail/xit/todo/fixme, `.only`, pragma no cover, nosec, collect_ignore), an added `# generated` header, an added R2 marker, new exceptions, new or grown baseline entries need Piotrek's decision; untracked files count as added. `[overrides]` and `standard.toml` globs are not guarded yet | checker with `--base` |
 | R8 | Shared tooling: `ruff.standard.toml`, `eslint.standard.js`, mypy strict, dev tools pinned exactly (not-yet-adopted tools and floating pins can be baselined; stale synced copies cannot) | checker (drift) |
 | R9 | Dependencies must be registered in `src/standard/configs/catalog.toml` with a purpose; one library per purpose (a second one needs `duplicate_of_ok = "<reason>"`) | checker |
@@ -34,8 +34,8 @@ standard fix --rule R11                  # safe markdown rewrites: trailing whit
 standard check --external                # + R11 http(s) URLs online (nightly cron only, never per-push CI)
 ```
 
-Output is one line per violation: `RULE path:line message`; exit code 1 on any error. A baselined violation passes while it
-does not grow; a baseline entry that no longer fails is an error (run `standard baseline --shrink`).
+Output is one line per violation: `RULE path:line message`; exit code 1 on any error. A `.py` file that does not parse is
+a `PARSE` error (R1/R3/R6 cannot check it). A baselined violation passes while it does not grow; a baseline entry that no longer fails is an error (run `standard baseline --shrink`).
 
 CI on Woodpecker (ci.maszlanka.pl): copy the step from `templates/woodpecker-standard-step.yaml` (pin `STANDARD_REF` there) and put `templates/AGENTS-block.md` into the repo's `AGENTS.md`. The step runs
 the checker and then ruff, `ruff format --check` and mypy, each only when the repo has adopted it (`standard tools --json`):
@@ -138,6 +138,7 @@ the ESLint limits are enforced by the synced configs, so `standard sync` writes 
 ## Exceptions policy
 
 Over a limit = split the code. Never raise a threshold, never add an exception, an R2 marker or an `[overrides]` entry on
-your own: `[[exceptions]]` (path, rule, reason; with `adr = "<existing ADR file>"` R7 treats it as decided), an R2 header
+your own: `[[exceptions]]` (path, rule, reason, all three required, otherwise a CONFIG error that suppresses nothing;
+with `adr = "<existing ADR file>"` R7 treats it as decided), an R2 header
 marker (`# standard: R2 <reason>`, preferred over an R2 exception for a file that cannot be split, up to 1000 lines),
 `[overrides]` (with an ADR) and every new suppression need Piotrek's decision (`tasks ask`). Default thresholds change only here, in this repo.
