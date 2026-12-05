@@ -5,8 +5,9 @@
 #   trivy        the image the repo builds (R10, ADR 0004): the kaniko tarball of the `build` step below, so what the
 #                Dockerfile adds on top of the base (apk upgrade, pip, removed packages) is judged, not only the FROM lines
 # Every scanner only writes a report to .security/; `standard security-gate` decides (the same rules for all tools):
-# fail on HIGH/CRITICAL (CVSS >= 7) with a fixed version available, on any leaked secret, on an invalid or expired entry
-# in security-ignore.toml. Ignoring needs that reviewed file in the repo:
+# fail on HIGH/CRITICAL (CVSS >= 7; no CVSS score = HIGH) with a fixed version available, on a malicious package (MAL-*),
+# on any leaked secret, on a report that is not valid, on an invalid or expired entry in security-ignore.toml. Every
+# report in .security/ is judged. Ignoring needs that reviewed file in the repo:
 #   [[ignore]]
 #   id = "GHSA-xxxx-xxxx-xxxx"        # advisory id / alias (CVE-...), or the gitleaks Fingerprint for a secret
 #   reason = "why it is safe or not reachable"
@@ -89,5 +90,9 @@ steps:
     depends_on: [security-deps, security-secrets, security-image]
     environment:
       STANDARD_REF: 0000000000000000000000000000000000000000   # same sha as the `standard` step
+      FULL_SCAN: osv,gitleaks,trivy   # repos without an image: osv,gitleaks
     commands:
-      - uvx --python 3.15 --from "git+https://github.com/PioxolotlHermes/standard@$STANDARD_REF" standard security-gate
+      # Every report in .security/ is judged; --require only says which reports must exist. On a push/PR the
+      # dependency/image scans may be skipped (no report), on cron/manual they always run, so their reports must exist.
+      - case "$CI_PIPELINE_EVENT" in cron|manual) REQUIRE="$FULL_SCAN" ;; *) REQUIRE=gitleaks ;; esac
+      - uvx --python 3.15 --from "git+https://github.com/PioxolotlHermes/standard@$STANDARD_REF" standard security-gate --require "$REQUIRE"

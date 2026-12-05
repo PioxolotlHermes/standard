@@ -78,8 +78,11 @@ Tools, one per purpose (ADR `docs/adr/0001-security-tooling.md`, registered in `
 (dependency vulnerabilities: uv.lock, requirements.txt, package-lock.json, pnpm-lock.yaml), **gitleaks** (secrets, working
 tree + history), **trivy** (the image the repo builds, R10 / ADR 0004; only repos that build an image). Template:
 `templates/woodpecker-security-step.yaml` (images pinned by digest). The scanners write reports to `.security/`;
-`standard security-gate` fails the pipeline on HIGH/CRITICAL (CVSS >= 7) vulnerabilities with a fix available and on any
-secret. Ignore only through `security-ignore.toml` in the repo: `[[ignore]]` with `id`, `reason`, `task` (`T-NNN`, the
+`standard security-gate` fails the pipeline on HIGH/CRITICAL (CVSS >= 7; an advisory without a numeric score counts as
+HIGH) vulnerabilities with a fix available, on known malicious packages (`MAL-*`, fix or not), on any secret and on a
+report that does not have its scanner's shape. Every `osv*`/`gitleaks*`/`trivy*.json` in `.security/` is judged;
+`--require` (default `gitleaks`) only lists the scanners whose report must exist. The template requires all of them on
+`cron`/`manual` (scans never skipped there) and only gitleaks on push/PR (dependency/image scans may be skipped). Ignore only through `security-ignore.toml` in the repo: `[[ignore]]` with `id`, `reason`, `task` (`T-NNN`, the
 task that owns the fix) and `expires` (YYYY-MM-DD); without all four or past the date it fails. One exception: a verified secret false positive (test fixture, fake key,
 key name, UUID reference - mostly in git history that cannot be rewritten) is ignored permanently by its gitleaks
 fingerprint: `id`, mandatory `reason`, `kind = "false-positive"`, no `expires`. It hides only a secret with exactly that

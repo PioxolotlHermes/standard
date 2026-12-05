@@ -26,7 +26,7 @@ def reports(tmp_path: Path, osv: dict[str, Any], leaks: list[dict[str, Any]] | N
 def run(tmp_path: Path, ignore: str = "") -> list[str]:
     ignore_file = tmp_path / "ignore.toml"
     ignore_file.write_text(ignore, encoding="utf-8")
-    return gate(tmp_path, ignore_file, TODAY, ("osv", "gitleaks"))
+    return gate(tmp_path, ignore_file, TODAY, ("osv", "gitleaks"))[0]
 
 
 def test_only_fixable_high_findings_and_secrets_fail(tmp_path: Path) -> None:

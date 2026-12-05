@@ -44,7 +44,11 @@ def _parser() -> argparse.ArgumentParser:
     scan = sub.add_parser("security-gate", help="fail on HIGH/CRITICAL fixable vulnerabilities and leaked secrets")
     scan.add_argument("--root", type=Path, default=Path.cwd())
     scan.add_argument("--reports", type=Path, default=Path(".security"), help="dir with osv*/gitleaks*/trivy*.json")
-    scan.add_argument("--require", default="gitleaks", help="comma list of scanners that must have a report")
+    scan.add_argument(
+        "--require",
+        default="gitleaks",
+        help="comma list of scanners that must have a report; every report present is judged anyway",
+    )
     scan.add_argument("--ignore-file", type=Path, default=None, help=f"default: <root>/{IGNORE_FILE}")
     return parser
 
@@ -52,8 +56,8 @@ def _parser() -> argparse.ArgumentParser:
 def _security_gate(args: argparse.Namespace) -> int:
     ignore = args.ignore_file or args.root / IGNORE_FILE
     required = tuple(name for name in args.require.split(",") if name)
-    problems = gate(args.root / args.reports, ignore, date.today(), required)
-    print("reports read: " + (", ".join(sorted(p.name for p in (args.root / args.reports).glob("*.json"))) or "none"))
+    problems, read = gate(args.root / args.reports, ignore, date.today(), required)
+    print("reports read: " + (", ".join(read) or "none"))
     for problem in problems:
         print(f"SECURITY {problem}")
     print(f"{len(problems)} security problem(s)")

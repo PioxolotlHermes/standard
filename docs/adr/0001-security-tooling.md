@@ -40,6 +40,17 @@ permanent entry fail the gate, and a real secret always fails (rotate it, do not
 Reports go to `.security/`, which repos keep in `.gitignore` (`standard sync` adds it) so tests that need a clean
 `git status` keep working.
 
+## Amendment (T-236, 2026-12-05): every report is judged; unknown severity and malware fail
+
+Review S9 found that the gate only parsed the reports of the scanners named in `--require` (default `gitleaks`), and no
+repo passed the flag: osv and trivy reports were written and never judged. Fix (CORI, bug fix, policy unchanged): the gate
+judges every `osv*`/`gitleaks*`/`trivy*.json` in the reports directory; `--require` only says which reports must exist
+(the template requires all scanners on `cron`/`manual`, gitleaks on push/PR). A report without its scanner's shape is a
+problem, not zero findings. Default chosen by CORI (to confirm by Piotrek): an advisory without a numeric CVSS score is
+treated as HIGH (an expiring ignore can still hide it) and a malicious package (`MAL-*`) always fails, fix or not.
+Package names are compared normalized (`ruamel-yaml` = `ruamel.yaml`). Rolling this out (bumping `STANDARD_REF`) turns
+repos with open fixable HIGH findings red; the bump is Piotrek's decision per repo.
+
 ## Consequences
 
 - A new HIGH advisory turns the nightly run red until the dependency is bumped or an expiring ignore is reviewed.
