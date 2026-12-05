@@ -8,7 +8,7 @@ from collections.abc import Iterator
 from pathlib import Path, PurePosixPath
 
 from standard.baseline import BASELINE_FILE
-from standard.files import CODE_EXT, GIT
+from standard.files import CODE_EXT, GENERATED, GIT
 from standard.model import Violation
 
 # Character classes keep these patterns from matching their own source line.
@@ -24,8 +24,18 @@ MARKERS = {
     "standard: R[2] marker": re.compile(
         r"(?:#|//|/\*|<!--)\s*standard:\s*R[2]\b"
     ),  # a file-size justification is an exception (ADR 0003)
+    "pytest.mark.xfai[l]": re.compile(r"pytest\.mark\.xfai[l]"),
+    "mypy: ignore-error[s]": re.compile(r"#\s*mypy:\s*ignore-error[s]"),
+    "pragma: no cove[r]": re.compile(r"pragma:\s*no\s*cove[r]"),
+    "nose[c]": re.compile(r"#\s*nose[c]\b"),
+    "collect_ignor[e]": re.compile(r"\bcollect_ignor[e]"),
+    "@ts-nochec[k]": re.compile(r"@ts-nochec[k]"),
+    "xi[t]( / xdescrib[e](": re.compile(r"\bx(?:i[t]|describ[e])\("),
+    ".tod[o]( / .fixm[e](": re.compile(r"\.(?:tod[o]|fixm[e])\("),
+    ".ski[p].each / .ski[p]If( / .onl[y].each": re.compile(r"\.(?:ski[p]|onl[y])(?:\.each|If\()"),
 }
-HUNK = re.compile(r"^@@ -\S+ \+(\d+)")
+GENERATED_HEADER = "generated header in line 1 (switches off R2/R3/R5/R6)"
+HUNK = re.compile(r"^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 DECISION = "needs Piotrek's decision (tasks ask)"
 
 
@@ -37,31 +47,65 @@ def _git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run([GIT, "-C", str(root), *args], check=False, capture_output=True, text=True, errors="replace")
 
 
+def _new_path(header: str) -> str:
+    """Path from a `+++ b/<path>` header; git appends a tab after names with spaces and quotes unusual ones."""
+    name = header[4:].rstrip("\t")
+    if name.startswith('"') and name.endswith('"'):
+        name = name[1:-1]
+    return name[2:] if name.startswith("b/") else ""
+
+
+def _parse_diff(text: str) -> Iterator[tuple[str, int, str]]:
+    """Added lines of a `-U0` diff; hunk lengths decide what is content, so a `++ ` line is not a header."""
+    path, number, old_left, new_left = "", 0, 0, 0
+    for line in text.splitlines():
+        if old_left or new_left:
+            if line.startswith("+"):
+                yield path, number, line[1:]
+                number, new_left = number + 1, new_left - 1
+            elif line.startswith("-"):
+                old_left -= 1
+            continue
+        hunk = HUNK.match(line)
+        if hunk:
+            old_left, number, new_left = int(hunk.group(1) or 1), int(hunk.group(2)), int(hunk.group(3) or 1)
+        elif line.startswith("+++ "):
+            path = _new_path(line)
+        elif line.startswith("diff "):
+            path = ""
+
+
+def _untracked(root: Path) -> Iterator[tuple[str, int, str]]:
+    """Every line of files git does not track yet (the local check before `git add`)."""
+    listing = _git(root, "ls-files", "-z", "--others", "--exclude-standard")
+    for rel in filter(None, listing.stdout.split("\0")):
+        if PurePosixPath(rel).suffix in CODE_EXT and (root / rel).is_file():
+            text = (root / rel).read_text(encoding="utf-8", errors="replace")
+            yield from ((rel, number, line) for number, line in enumerate(text.splitlines(), 1))
+
+
 def added_lines(root: Path, base: str) -> Iterator[tuple[str, int, str]]:
-    """(path, line number, text) for every line added since `base` (working tree included)."""
-    proc = _git(root, "diff", "-U0", "--no-color", "--no-ext-diff", base, "--")
+    """(path, line number, text) for every line added since `base` (working tree and untracked files included)."""
+    args = ("-c", "core.quotepath=off", "diff", "-U0", "--no-color", "--no-ext-diff", "--relative", base, "--")
+    proc = _git(root, *args)
     if proc.returncode != 0:
         raise DiffError(f"git diff against {base} failed: {proc.stderr.strip()}")
-    path, number = "", 0
-    for line in proc.stdout.splitlines():
-        hunk = HUNK.match(line)
-        if line.startswith("+++ "):
-            path = line[6:] if line.startswith("+++ b/") else ""
-        elif hunk:
-            number = int(hunk.group(1))
-        elif line.startswith("+") and path:
-            yield path, number, line[1:]
-            number += 1
+    yield from _parse_diff(proc.stdout)
+    yield from _untracked(root)
+
+
+def _line_violations(path: str, number: int, text: str) -> list[Violation]:
+    found = [label for label, pattern in MARKERS.items() if pattern.search(text)]
+    if number == 1 and text.strip() in GENERATED:
+        found.append(GENERATED_HEADER)
+    return [Violation("R7", path, number, f"added `{label}`: {DECISION}", baselinable=False) for label in found]
 
 
 def _marker_violations(root: Path, base: str) -> list[Violation]:
     out = []
     for path, number, text in added_lines(root, base):
-        if PurePosixPath(path).suffix not in CODE_EXT:
-            continue
-        for label, pattern in MARKERS.items():
-            if pattern.search(text):
-                out.append(Violation("R7", path, number, f"added `{label}`: {DECISION}", baselinable=False))
+        if PurePosixPath(path).suffix in CODE_EXT:
+            out += _line_violations(path, number, text)
     return out
 
 

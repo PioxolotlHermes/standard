@@ -14,7 +14,7 @@ only shrink.
 | R4 | Cyclomatic complexity <= 12 (override: `complexity`) | ruff C90 / ESLint `complexity` (via shared configs) |
 | R5 | Code in English; Polish letters only in `[texts]` globs | checker |
 | R6 | Only critical tests: each states `Defect:` and contains an assertion (`assert`, `pytest.raises/warns/fail`, `self.assert*`, helper `assert_*`/`check_*`/`expect_*`; JS: `expect`, `assert*`, `check*`, `toHaveScreenshot`), so it can fail. No limit on the amount of tests (ADR 0003) | checker |
-| R7 | New suppressions (noqa, type: ignore, eslint-disable, skip, `.only`), new exceptions, baseline growth need Piotrek's decision | checker with `--base` |
+| R7 | New suppressions (noqa, type: ignore, mypy ignore-errors, eslint-disable, ts-ignore/expect-error/nocheck, skip/xfail/xit/todo/fixme, `.only`, pragma no cover, nosec, collect_ignore), an added `# generated` header, an added R2 marker, new exceptions, new or grown baseline entries need Piotrek's decision; untracked files count as added. `[overrides]` and `standard.toml` globs are not guarded yet | checker with `--base` |
 | R8 | Shared tooling: `ruff.standard.toml`, `eslint.standard.js`, mypy strict, dev tools pinned exactly (not-yet-adopted tools and floating pins can be baselined; stale synced copies cannot) | checker (drift) |
 | R9 | Dependencies must be registered in `src/standard/configs/catalog.toml` with a purpose; one library per purpose (a second one needs `duplicate_of_ok = "<reason>"`) | checker |
 | R10 | A repo that builds an image scans the image it builds in CI (kaniko tarball + `trivy image --input`) and fails on fixable HIGH/CRITICAL; an exception needs `id`, `reason`, `task` (T-NNN), `expires` in `security-ignore.toml` (ADR 0004) | CI template + `standard security-gate` |
