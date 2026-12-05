@@ -21,7 +21,7 @@ def judge(tmp_path: Path, required: tuple[str, ...] = GITLEAKS_ONLY, ignore: str
     return gate(tmp_path, ignore_file, TODAY, required)[0]
 
 
-def trivy_report(severity: str, fixed: str) -> dict[str, Any]:
+def trivy_report(severity: str | None, fixed: str) -> dict[str, Any]:
     vuln = {"VulnerabilityID": "CVE-9", "PkgName": "openssl", "InstalledVersion": "3.0", "Severity": severity}
     return {"SchemaVersion": 2, "Results": [{"Target": "image", "Vulnerabilities": [vuln | {"FixedVersion": fixed}]}]}
 
@@ -40,7 +40,14 @@ def test_reports_of_scanners_not_required_are_still_judged(tmp_path: Path, capsy
 
 def test_report_of_the_wrong_shape_is_invalid(tmp_path: Path) -> None:
     """Defect: `gitleaks.json` = `{}` or an osv/trivy report without its results key counts as zero findings."""
-    for name, data in (("gitleaks.json", {}), ("osv.json", []), ("osv.json", {"x": 1}), ("trivy.json", [])):
+    shapes: tuple[tuple[str, object], ...] = (
+        ("gitleaks.json", {}),
+        ("osv.json", []),
+        ("osv.json", {"x": 1}),
+        ("trivy.json", []),
+        ("trivy.json", {}),
+    )
+    for name, data in shapes:
         for old in tmp_path.glob("*.json"):
             old.unlink()
         put(tmp_path, name, data)
@@ -75,6 +82,23 @@ def test_trivy_fails_only_on_fixable_high(tmp_path: Path) -> None:
     assert judge(tmp_path) == []
     put(tmp_path, "trivy-1.json", trivy_report("MEDIUM", "3.1"))
     assert judge(tmp_path) == []
+
+
+def test_trivy_severity_outside_the_known_labels_counts_as_unknown(tmp_path: Path) -> None:
+    """Defect: a fixable trivy finding with `Severity` null, lower-case or a new label passes the gate."""
+    for severity in (None, "critical", "SEVERE"):
+        put(tmp_path, "trivy-1.json", trivy_report(severity, "3.1"))
+        assert judge(tmp_path) == ["CVE-9 in openssl 3.0 (fix 3.1)"], severity
+    put(tmp_path, "trivy-1.json", trivy_report("medium", "3.1"))
+    assert judge(tmp_path) == []
+
+
+def test_malware_cannot_be_ignored(tmp_path: Path) -> None:
+    """Defect: a timed ignore entry hides a malicious package (MAL-*), which must always fail (ADR 0001)."""
+    malware = json.loads(json.dumps(osv_report("", fixed=False)).replace("GHSA-1", "MAL-2026-1"))
+    put(tmp_path, "osv.json", malware)
+    ignore = '[[ignore]]\nid = "MAL-2026-1"\nreason = "looks fine"\ntask = "T-1"\nexpires = "2099-01-01"\n'
+    assert judge(tmp_path, ignore=ignore) == ["MAL-2026-1 in lib 1.0 (uv.lock): malicious package, remove it"]
 
 
 def test_fix_is_found_despite_package_name_spelling(tmp_path: Path) -> None:

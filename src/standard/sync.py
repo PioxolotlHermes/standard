@@ -72,8 +72,8 @@ def sync(root: Path, files: list[str], cfg: Config) -> list[str]:
     changed = []
     for rel, name in sorted(targets(root, files, cfg).items()):
         dest, text = root / rel, rendered_text(name, cfg.limits)
-        if dest.is_symlink():
-            raise ConfigError(f"{rel} is a symlink; sync writes only regular files in the repo, replace it with a file")
+        if dest.is_symlink() or not dest.resolve().is_relative_to(root.resolve()):
+            raise ConfigError(f"{rel} is a symlink or leads outside the repo; sync writes only regular files inside it")
         if not dest.is_file() or dest.read_text(encoding="utf-8") != text:
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_text(text, encoding="utf-8")

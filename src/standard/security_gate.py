@@ -20,6 +20,7 @@ __all__ = ["IGNORE_FILE", "gate"]
 
 HIGH = 7.0  # CVSS: HIGH starts at 7.0
 LEVELS = {"HIGH", "CRITICAL", "UNKNOWN"}  # trivy labels; UNKNOWN = no score, treated as HIGH
+TRIVY_LABELS = {"LOW", "MEDIUM", "HIGH", "CRITICAL"}  # anything else (null, a new label) is UNKNOWN
 LABELS = {"CRITICAL": 9.0, "HIGH": 7.0, "MODERATE": 4.0, "MEDIUM": 4.0, "LOW": 0.1, "NONE": 0.0}
 MALWARE = "MAL-"  # OSV ids of malicious packages: no CVSS, no fixed version, always fail
 
@@ -29,6 +30,7 @@ class Finding:
     ids: frozenset[str]  # advisory id plus aliases (CVE, GHSA) or a gitleaks fingerprint
     text: str
     secret: bool = False  # only a secret can be ignored permanently as a verified false positive
+    malware: bool = False  # a malicious package can never be ignored (ADR 0001)
 
 
 class InvalidReportError(ValueError):
@@ -64,7 +66,7 @@ def _osv_group(group: dict[str, Any], vulns: list[dict[str, Any]], name: str, wh
     ids = frozenset(group.get("ids", [])) | frozenset(group.get("aliases", []))
     label = f"{sorted(group['ids'])[0]} in {where}"
     if any(ident.startswith(MALWARE) for ident in ids):
-        return Finding(ids, f"{label}: malicious package, remove it")
+        return Finding(ids, f"{label}: malicious package, remove it", malware=True)
     score = _score(group.get("max_severity"))
     if (score is None or score >= HIGH) and _has_fix(vulns, name):
         return Finding(ids, label + (" (no CVSS score: treated as HIGH)" if score is None else ""))
@@ -94,7 +96,8 @@ def trivy_findings(data: Any) -> list[Finding]:
     out = []
     for result in data.get("Results") or []:
         for vuln in result.get("Vulnerabilities") or []:
-            if vuln.get("Severity", "UNKNOWN") in LEVELS and vuln.get("FixedVersion"):
+            label = str(vuln.get("Severity") or "").upper()
+            if (label if label in TRIVY_LABELS else "UNKNOWN") in LEVELS and vuln.get("FixedVersion"):
                 text = f"{vuln['VulnerabilityID']} in {vuln['PkgName']} {vuln.get('InstalledVersion', '')}"
                 out.append(Finding(frozenset({vuln["VulnerabilityID"]}), f"{text} (fix {vuln['FixedVersion']})"))
     return out
@@ -146,6 +149,8 @@ def collect(reports: Path, required: tuple[str, ...]) -> Collected:
 
 
 def _hidden(finding: Finding, ignores: Ignores) -> bool:
+    if finding.malware:
+        return False
     return bool(finding.ids & ignores.timed.keys()) or (finding.secret and bool(finding.ids & ignores.permanent.keys()))
 
 

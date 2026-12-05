@@ -18,6 +18,15 @@ def test_exception_without_path_or_rule_silences_nothing(tmp_path: Path) -> None
         assert found(root) >= {"CONFIG standard.toml", "R2 src/pkg/a/x.py", "R2 src/pkg/b/y.py"}, entry
 
 
+@pytest.mark.parametrize("rule", ["CONFIG", "PARSE"])
+def test_exception_cannot_silence_config_or_parse_errors(tmp_path: Path, rule: str) -> None:
+    """Defect: `[[exceptions]]` with rule CONFIG/PARSE and path `**` hides a missing core ADR or an unparsable file."""
+    entry = f'\n[[exceptions]]\nrule = "{rule}"\npath = "**"\nreason = "silence the whole repo"\n'
+    config = CONFIG.replace("0001-core.md", "missing.md") + entry
+    root = write_repo(tmp_path, {"src/pkg/a/x.py": "def (:\n"}, config)
+    assert found(root) >= {"CONFIG standard.toml", "PARSE src/pkg/a/x.py"}
+
+
 def test_check_exits_non_zero_on_errors(tmp_path: Path) -> None:
     """Defect: `standard check` prints errors but exits 0, so every CI step stays green."""
     root = write_repo(tmp_path, BIG)

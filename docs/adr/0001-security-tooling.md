@@ -48,7 +48,9 @@ judges every `osv*`/`gitleaks*`/`trivy*.json` in the reports directory; `--requi
 (the template requires all scanners on `cron`/`manual`, gitleaks on push/PR). A report without its scanner's shape is a
 problem, not zero findings. Default chosen by CORI (to confirm by Piotrek): an advisory without a numeric CVSS score is
 treated as HIGH (an expiring ignore can still hide it) and a malicious package (`MAL-*`) always fails, fix or not.
-Package names are compared normalized (`ruamel-yaml` = `ruamel.yaml`). Rolling this out (bumping `STANDARD_REF`) turns
+Package names are compared normalized (`ruamel-yaml` = `ruamel.yaml`). Review S11 follow-up (CORI, same defaults): an
+ignore entry never hides a `MAL-*` finding (always fails means not ignorable either), and a trivy `Severity` outside
+LOW/MEDIUM/HIGH/CRITICAL (null or a new label; case does not matter) counts as UNKNOWN, i.e. HIGH. Rolling this out (bumping `STANDARD_REF`) turns
 repos with open fixable HIGH findings red; the bump is Piotrek's decision per repo.
 
 ## Consequences

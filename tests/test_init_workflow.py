@@ -1,9 +1,16 @@
+import os
+import shutil
+import subprocess
 from pathlib import Path
+
+import pytest
 
 from standard.cli import main
 from tests.helpers import found
 
 REPO = Path(__file__).resolve().parents[1]
+SH = shutil.which("sh") or "/bin/sh"
+FULL = "osv,gitleaks,trivy"
 
 
 def test_init_creates_a_repo_that_passes_check(tmp_path: Path) -> None:
@@ -40,6 +47,18 @@ def test_woodpecker_step_template_gets_the_pr_target_branch_from_the_clone() -> 
     text = (REPO / "templates/woodpecker-standard-step.yaml").read_text(encoding="utf-8")
     assert "fetch-target-branch: true" in text
     assert "depth: 0" in text
+
+
+@pytest.mark.parametrize(("event", "required"), [("cron", FULL), ("manual", FULL), ("push", "gitleaks")])
+def test_security_gate_requires_every_report_on_cron_and_manual(event: str, required: str) -> None:
+    """Defect: the gate step stops passing `--require` on cron/manual, so a scanner that died there reads as clean."""
+    text = (REPO / "templates/woodpecker-security-step.yaml").read_text(encoding="utf-8")
+    case = next(line.strip()[2:] for line in text.splitlines() if line.strip().startswith("- case "))
+    assert 'standard security-gate --require "$REQUIRE"' in text
+    env = {"CI_PIPELINE_EVENT": event, "FULL_SCAN": FULL, "PATH": os.environ["PATH"]}
+    script = case + '; printf %s "$REQUIRE"'
+    proc = subprocess.run([SH, "-c", script], check=False, env=env, capture_output=True, text=True)
+    assert proc.stdout == required
 
 
 def test_own_ci_dogfoods_the_checker() -> None:

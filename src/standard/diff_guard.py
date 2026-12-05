@@ -30,7 +30,11 @@ MARKERS = {
     "nose[c]": re.compile(r"#\s*nose[c]\b"),
     "collect_ignor[e]": re.compile(r"\bcollect_ignor[e]"),
     "@ts-nochec[k]": re.compile(r"@ts-nochec[k]"),
-    "xi[t]( / xdescrib[e](": re.compile(r"\bx(?:i[t]|describ[e])\("),
+    "xi[t]( / xtes[t]( / xdescrib[e](": re.compile(r"\bx(?:i[t]|tes[t]|describ[e])\("),
+    "test.fai[l]( / it.fail[s](": re.compile(r"\b(?:it|test)\.fai(?:[l]|l[s])\("),
+    "pyright: ignor[e]": re.compile(r"pyright:\s*ignor[e]"),
+    "mypy: disable-error-cod[e]": re.compile(r"#\s*mypy:\s*disable-error-cod[e]"),
+    "expectedFailur[e]": re.compile(r"\bexpectedFailur[e]\b"),
     ".tod[o]( / .fixm[e](": re.compile(r"\.(?:tod[o]|fixm[e])\("),
     ".ski[p].each / .ski[p]If( / .onl[y].each": re.compile(r"\.(?:ski[p]|onl[y])(?:\.each|If\()"),
 }
@@ -75,29 +79,41 @@ def _parse_diff(text: str) -> Iterator[tuple[str, int, str]]:
             path = ""
 
 
-def _untracked(root: Path) -> Iterator[tuple[str, int, str]]:
-    """Every line of files git does not track yet (the local check before `git add`)."""
+def _untracked_code(root: Path) -> list[str]:
+    """Code files git does not track yet (the local check before `git add`)."""
     listing = _git(root, "ls-files", "-z", "--others", "--exclude-standard")
-    for rel in filter(None, listing.stdout.split("\0")):
-        if PurePosixPath(rel).suffix in CODE_EXT and (root / rel).is_file():
-            text = (root / rel).read_text(encoding="utf-8", errors="replace")
-            yield from ((rel, number, line) for number, line in enumerate(text.splitlines(), 1))
+    return [
+        rel
+        for rel in filter(None, listing.stdout.split("\0"))
+        if PurePosixPath(rel).suffix in CODE_EXT and (root / rel).is_file()
+    ]
+
+
+def _untracked(root: Path) -> Iterator[tuple[str, int, str]]:
+    """Every line of untracked code files."""
+    for rel in _untracked_code(root):
+        text = (root / rel).read_text(encoding="utf-8", errors="replace")
+        yield from ((rel, number, line) for number, line in enumerate(text.splitlines(), 1))
+
+
+def _diff(root: Path, base: str, *options: str) -> str:
+    """`git diff base` against the working tree; renames off (a renamed file shows all its lines) and fixed `a/` `b/`
+    prefixes whatever `diff.noprefix`/`diff.mnemonicPrefix` the user configured."""
+    fixed = ("--no-color", "--no-ext-diff", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/", "--relative")
+    proc = _git(root, "-c", "core.quotepath=off", "diff", *fixed, *options, base, "--")
+    if proc.returncode != 0:
+        raise DiffError(f"git diff against {base} failed: {proc.stderr.strip()}")
+    return proc.stdout
 
 
 def added_lines(root: Path, base: str) -> Iterator[tuple[str, int, str]]:
     """(path, line number, text) for every line added since `base` (working tree and untracked files included)."""
-    args = ("-c", "core.quotepath=off", "diff", "-U0", "--no-color", "--no-ext-diff", "--relative", base, "--")
-    proc = _git(root, *args)
-    if proc.returncode != 0:
-        raise DiffError(f"git diff against {base} failed: {proc.stderr.strip()}")
-    yield from _parse_diff(proc.stdout)
+    yield from _parse_diff(_diff(root, base, "-U0"))
     yield from _untracked(root)
 
 
 def _line_violations(path: str, number: int, text: str) -> list[Violation]:
     found = [label for label, pattern in MARKERS.items() if pattern.search(text)]
-    if number == 1 and text.strip() in GENERATED:
-        found.append(GENERATED_HEADER)
     return [Violation("R7", path, number, f"added `{label}`: {DECISION}", baselinable=False) for label in found]
 
 
@@ -106,6 +122,25 @@ def _marker_violations(root: Path, base: str) -> list[Violation]:
     for path, number, text in added_lines(root, base):
         if PurePosixPath(path).suffix in CODE_EXT:
             out += _line_violations(path, number, text)
+    return out
+
+
+def _is_generated(text: str | None) -> bool:
+    first = (text or "").splitlines()[:1]
+    return bool(first) and first[0].strip() in GENERATED
+
+
+def _generated_violations(root: Path, base: str) -> list[Violation]:
+    """A code file generated now but not at `base`, whether its first line was added or exposed by a deletion."""
+    changed = filter(None, _diff(root, base, "--name-only", "-z").split("\0"))
+    out = []
+    for rel in sorted({*changed, *_untracked_code(root)}):
+        path = root / rel
+        if PurePosixPath(rel).suffix not in CODE_EXT or not path.is_file():
+            continue
+        now = path.read_text(encoding="utf-8", errors="replace")
+        if _is_generated(now) and not _is_generated(_show(root, base, rel)):
+            out.append(Violation("R7", rel, 1, f"added `{GENERATED_HEADER}`: {DECISION}", baselinable=False))
     return out
 
 
@@ -157,7 +192,7 @@ def _baseline_violations(root: Path, base: str, config_rel: str | None) -> list[
 
 def check_diff(root: Path, base: str, config_rel: str | None) -> list[Violation]:
     try:
-        out = _marker_violations(root, base)
+        out = _marker_violations(root, base) + _generated_violations(root, base)
     except DiffError as exc:
         return [Violation("R7", "(diff)", 0, str(exc), baselinable=False)]
     if config_rel:

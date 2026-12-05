@@ -43,6 +43,15 @@ def test_sync_does_not_write_through_a_symlink(tmp_path: Path) -> None:
     assert outside.read_text(encoding="utf-8") == "keep me\n"
 
 
+def test_sync_does_not_write_through_a_symlinked_directory(tmp_path: Path) -> None:
+    """Defect: a front dir that is a symlink (`front -> ../outside`) makes `sync` write a config outside the repo."""
+    (tmp_path / "outside").mkdir()
+    root = write_repo(tmp_path / "repo", {}, CONFIG + '\n[front]\ndirs = ["front"]\n')
+    (root / "front").symlink_to(tmp_path / "outside")
+    assert main(["sync", "--root", str(root)]) == 2
+    assert list((tmp_path / "outside").iterdir()) == []
+
+
 def test_init_keeps_an_existing_baseline(tmp_path: Path) -> None:
     """Defect: `init` in a repo that lost standard.toml wipes its recorded baseline debt."""
     debt = [{"rule": "R2", "path": "src/a.py", "key": "", "value": 450}]

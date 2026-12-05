@@ -16,6 +16,7 @@ from standard.size_rules import check_file_sizes, check_function_sizes
 from standard.text_rule import check_polish
 
 CONFIG_FILE = "standard.toml"
+UNSUPPRESSIBLE = frozenset({"CONFIG", "PARSE"})  # a broken config or an unparsable file means rules did not run
 
 
 def config_problems(root: Path, cfg: Config, name: str) -> list[Violation]:
@@ -38,6 +39,8 @@ def config_problems(root: Path, cfg: Config, name: str) -> list[Violation]:
 
 
 def _suppressed(violation: Violation, cfg: Config) -> bool:
+    if violation.rule in UNSUPPRESSIBLE:
+        return False
     for item in cfg.exemptions:
         if (
             item.reason

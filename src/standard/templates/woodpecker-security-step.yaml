@@ -5,7 +5,7 @@
 #   trivy        the image the repo builds (R10, ADR 0004): the kaniko tarball of the `build` step below, so what the
 #                Dockerfile adds on top of the base (apk upgrade, pip, removed packages) is judged, not only the FROM lines
 # Every scanner only writes a report to .security/; `standard security-gate` decides (the same rules for all tools):
-# fail on HIGH/CRITICAL (CVSS >= 7; no CVSS score = HIGH) with a fixed version available, on a malicious package (MAL-*),
+# fail on HIGH/CRITICAL (CVSS >= 7; no CVSS score = HIGH) with a fixed version available, on a malicious package (MAL-*, never ignorable),
 # on any leaked secret, on a report that is not valid, on an invalid or expired entry in security-ignore.toml. Every
 # report in .security/ is judged. Ignoring needs that reviewed file in the repo:
 #   [[ignore]]

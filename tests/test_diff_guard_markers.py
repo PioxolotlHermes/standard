@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.helpers import commit, found, git_init, write_repo
+from tests.helpers import commit, found, git, git_init, lines, write_repo
 
 
 def added(tmp_path: Path, rel: str, text: str, committed: bool = True) -> set[str]:
@@ -71,3 +71,58 @@ def test_added_line_starting_with_plus_plus_does_not_end_the_file(tmp_path: Path
     """Defect: an added `++ ` line is taken for a `+++` header and every marker after it in the file is missed."""
     text = '"""\n++ counter\n"""\nx = 1  # no' + "qa\n"
     assert "R7 src/pkg/a/x.py" in added(tmp_path, "src/pkg/a/x.py", text)
+
+
+def test_file_that_becomes_generated_without_an_added_first_line_is_red(tmp_path: Path) -> None:
+    """Defect: `# generated` waits in line 2, a later commit deletes line 1 and the file drops R2/R3/R5/R6 unnoticed."""
+    root = write_repo(tmp_path, {"src/pkg/a/x.py": "x = 1\n# generated\ny = 2\n"})
+    git_init(root)
+    (root / "src/pkg/a/x.py").write_text("# generated\ny = 2\n", encoding="utf-8")
+    commit(root)
+    assert "R7 src/pkg/a/x.py" in found(root, base="HEAD~1")
+
+
+def test_regenerated_file_is_not_flagged(tmp_path: Path) -> None:
+    """Defect: every regeneration of a file that was already generated at the base is a false R7."""
+    root = write_repo(tmp_path, {"src/pkg/a/x.py": "# generated\ny = 2\n"})
+    git_init(root)
+    (root / "src/pkg/a/x.py").write_text("# generated\ny = 3\n", encoding="utf-8")
+    commit(root)
+    assert found(root, base="HEAD~1") == set()
+
+
+@pytest.mark.parametrize("option", ["diff.noprefix", "diff.mnemonicPrefix"])
+def test_markers_are_seen_whatever_the_diff_prefix_config(tmp_path: Path, option: str) -> None:
+    """Defect: with `diff.noprefix`/`diff.mnemonicPrefix` the `+++` header has no `b/` and every marker is missed."""
+    root = write_repo(tmp_path, {"src/pkg/a/keep.py": "x = 1\n"})
+    git_init(root)
+    git(root, "config", option, "true")
+    (root / "src/pkg/a/x.py").write_text("x = 1  # no" + "qa\n", encoding="utf-8")
+    commit(root)
+    assert "R7 src/pkg/a/x.py" in found(root, base="HEAD~1")
+
+
+def test_marker_in_a_file_renamed_to_code_is_red(tmp_path: Path) -> None:
+    """Defect: `notes.txt` with a ready marker renamed to `x.py` is a pure rename without added lines, so no R7."""
+    root = write_repo(tmp_path, {"notes.txt": "x = 1  # no" + "qa\n" + lines(20)})
+    git_init(root)
+    (root / "src/pkg/a").mkdir(parents=True)
+    git(root, "mv", "notes.txt", "src/pkg/a/x.py")
+    commit(root)
+    assert "R7 src/pkg/a/x.py" in found(root, base="HEAD~1")
+
+
+@pytest.mark.parametrize(
+    ("rel", "line"),
+    [
+        ("src/pkg/a/x.py", "x = 1  # pyright: " + "ignore"),
+        ("src/pkg/a/x.py", "# mypy: " + "disable-error-code=attr-defined"),
+        ("tests/test_x.py", "@unittest.expected" + "Failure"),
+        ("web/x.test.ts", "x" + "test('a', () => {});"),
+        ("web/x.spec.ts", "test." + "fail('a', async () => {});"),
+        ("web/x.test.ts", "it." + "fails('a', () => {});"),
+    ],
+)
+def test_more_suppressions_are_red(tmp_path: Path, rel: str, line: str) -> None:
+    """Defect: pyright/mypy file-level switches, expected failures and `xtest`/`test.fail` land without a decision."""
+    assert f"R7 {rel}" in added(tmp_path, rel, f"x = 1\n{line}\n")
