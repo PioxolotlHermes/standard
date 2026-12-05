@@ -11,6 +11,7 @@ from standard.config import ConfigError, load_config
 from standard.engine import CONFIG_FILE, analyze, run_check
 from standard.files import list_files
 from standard.init_repo import init_repo
+from standard.md_rule import fix_markdown
 from standard.model import Violation
 from standard.security_gate import IGNORE_FILE, gate
 from standard.sync import sync
@@ -30,10 +31,16 @@ def _parser() -> argparse.ArgumentParser:
         cmd.add_argument("--config", type=Path, default=None, help=f"default: <root>/{CONFIG_FILE}")
         if name == "check":
             cmd.add_argument("--base", default=None, help="git ref for the R7 diff guard (skipped when absent)")
+            cmd.add_argument("--external", action="store_true", help="R11: also check http(s) URLs (nightly cron)")
+            cmd.add_argument("--cache", type=Path, default=None, help="--external cache (default ~/.cache/...)")
         elif name == "baseline":
             cmd.add_argument("--shrink", action="store_true", help="drop paid-off entries, never add")
         elif name == "tools":
             cmd.add_argument("--json", action="store_true", help="print {ruff, format, mypy} adoption as JSON")
+    fix = sub.add_parser("fix", help="apply safe automatic fixes (R11: whitespace, final newline, blank lines)")
+    fix.add_argument("--root", type=Path, default=Path.cwd())
+    fix.add_argument("--config", type=Path, default=None, help=f"default: <root>/{CONFIG_FILE}")
+    fix.add_argument("--rule", choices=["R11"], default="R11", help="rule to fix (only R11 has safe fixes)")
     scan = sub.add_parser("security-gate", help="fail on HIGH/CRITICAL fixable vulnerabilities and leaked secrets")
     scan.add_argument("--root", type=Path, default=Path.cwd())
     scan.add_argument("--reports", type=Path, default=Path(".security"), help="dir with osv*/gitleaks*/trivy*.json")
@@ -54,7 +61,7 @@ def _security_gate(args: argparse.Namespace) -> int:
 
 
 def _check(args: argparse.Namespace) -> int:
-    report = run_check(args.root, args.config, args.base)
+    report = run_check(args.root, args.config, args.base, args.external, args.cache)
     for violation in report.errors:
         print(violation.format())
     for line in report.notes:
@@ -95,6 +102,13 @@ def _tools(args: argparse.Namespace) -> int:
     return 0
 
 
+def _fix(args: argparse.Namespace) -> int:
+    cfg = load_config(args.config or args.root / CONFIG_FILE)
+    changed = fix_markdown(args.root, list_files(args.root), cfg)
+    print("fixed: " + (", ".join(changed) if changed else "nothing to fix"))
+    return 0
+
+
 def _init(args: argparse.Namespace) -> int:
     written = init_repo(args.root, args.package, args.front)
     print("created: " + ", ".join(written))
@@ -109,6 +123,7 @@ def main(argv: list[str] | None = None) -> int:
         "sync": _sync,
         "init": _init,
         "tools": _tools,
+        "fix": _fix,
         "security-gate": _security_gate,
     }
     try:

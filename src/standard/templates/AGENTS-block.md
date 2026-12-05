@@ -8,5 +8,5 @@
 - R8 shared tooling (ruff, mypy strict, ESLint config) synced by `standard sync`; dev tools pinned exactly.
 - R9 dependencies must be registered in the catalog with a purpose; one library per purpose.
   Run `uvx --from git+https://github.com/PioxolotlHermes/standard standard check` before every commit; over a limit = split.
-- R10 security: CI scans lockfiles (osv-scanner), secrets (gitleaks) and the built image (trivy); fixable HIGH/CRITICAL and secrets fail -
-  fix by bumping, ignore only via `security-ignore.toml` (id, reason, task T-NNN, expires; secret false positives: kind = "false-positive").
+- R10 security: CI scans lockfiles (osv-scanner), secrets (gitleaks), the built image (trivy); fixable HIGH/CRITICAL and secrets fail - bump; ignore only via `security-ignore.toml` (id, reason, task T-NNN, expires).
+- R11 markdown: one H1 first, no heading jumps, blank lines around headings/fences/lists, closed fences, valid frontmatter YAML, relative links and `#anchors` resolve; `standard fix --rule R11` repairs whitespace/blank lines.

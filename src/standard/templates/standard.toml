@@ -20,6 +20,14 @@ globs = []
 [tool.standard]
 # format = true   # set once the repo is ruff-formatted: CI then runs `ruff format --check`
 
+[markdown]
+# R11 checks every tracked *.md (vendor/, fixtures/, node_modules/, gitignored and `<!-- generated ... -->` files are skipped).
+skip = []              # extra globs R11 does not check, e.g. "CHANGELOG.md" written by a release tool
+external_ignore = []   # URL prefixes `standard check --external` does not ask, e.g. "https://github.com/<org>/<private>/"
+# [[markdown.frontmatter]]   # optional schema: files matching the glob need a frontmatter with these keys
+# glob = "docs/notes/**/*.md"
+# required = ["title", "tags"]
+
 [front]
 # Directories with package.json + ESLint; `standard sync` writes eslint.standard.js into each.
 dirs = []
