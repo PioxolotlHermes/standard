@@ -3,6 +3,7 @@
 Status: accepted (T-108, T-138; Piotrek 2026-12-02). Date: 2026-12-02. Extends ADR 0001.
 
 ## Context
+
 ADR 0001 scans the base images named in the Dockerfile `FROM` lines. That judges the wrong artifact: what runs is the
 base plus whatever the Dockerfile adds (`apk upgrade`, `pip install`, removed packages). On 2026-12-01 the nightly scan of
 the running images showed CRITICAL 64 / HIGH 1668. For the five nginx/alpine images and the python images the cause was
@@ -12,6 +13,7 @@ cannot see it and would keep the pipeline red after the fix. The exception file 
 reason and a date can expire without anybody being responsible for the fix.
 
 ## Decision
+
 **R10: a repo that builds an image scans the image it builds, in CI, and fails on fixable HIGH/CRITICAL findings.**
 
 1. The CI `build` step (kaniko, `--no-push`) also writes the image: `--destination image:ci --tar-path
@@ -31,6 +33,7 @@ reason and a date can expire without anybody being responsible for the fix.
    without an image keeps only osv-scanner + gitleaks.
 
 ## Cost
+
 Measured in CI (piotr-www, T-108 pilot night 2026-12-02): `build` 28 s, `security-image` 49 s (trivy DB download
 included), `security-gate` 15 s. The scan still runs only when a lockfile, Dockerfile or the ignore file changes, on cron
 (`nightly-full`) and on manual runs, so ordinary pushes are not slower. The trivy DB is downloaded per run (steps are
@@ -38,6 +41,7 @@ fresh containers); a persistent DB cache needs a runner volume and was not set u
 pipelines.
 
 ## Consequences
+
 - A fix made in the Dockerfile is visible to the gate; a base image that lags upstream no longer needs a code
   exception, just `apk upgrade` until a Renovate digest bump scans clean.
 - A new fixable HIGH advisory turns the nightly cron red until the image is rebuilt or an owned, expiring exception exists.
