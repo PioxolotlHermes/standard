@@ -26,6 +26,7 @@ pillow = { purpose = "images" }
 [python.dev]
 pytest = { purpose = "tests" }
 pytest-asyncio = { purpose = "async tests" }
+pytest-xdist = { purpose = "parallel tests" }
 mypy = { purpose = "type check" }
 ruff = { purpose = "lint and format" }
 "types-*" = { purpose = "type stubs" }
