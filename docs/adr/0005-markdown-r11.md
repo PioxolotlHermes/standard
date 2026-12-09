@@ -43,7 +43,7 @@ counts per repo, which may only shrink (baseline).
 
 ## Cost
 
-Runtime on the largest repo (HomeAutoLab, 332 markdown files): about 1 s including interpreter start. Rollout per repo: one `standard fix
+Runtime on the largest repo (InfraAutomation, 332 markdown files): about 1 s including interpreter start. Rollout per repo: one `standard fix
 --rule R11` commit (mostly blank lines) and a baseline for the manual remainder. A new markdown file must follow the
 rules from its first commit.
 

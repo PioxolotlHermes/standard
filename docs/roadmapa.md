@@ -2,7 +2,7 @@
 
 Wspólny standard kodu repo PioxolotlHermes: checker `standard`, konfiguracje, katalog bibliotek, krok Woodpeckera.
 
-Stan na 2026-11-28 (dowody: git, HomeAutoLab, zadania).
+Stan na 2026-11-28 (dowody: git, InfraAutomation, zadania).
 
 ## Stan
 
