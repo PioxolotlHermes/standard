@@ -1,0 +1,9 @@
+# Decyzje architektoniczne (ADR)
+
+Indeks decyzji repo `standard`. Nowa decyzja = kolejny numer `NNNN-<slug>.md` i wiersz poniżej.
+
+- [0001 - narzędzia bezpieczeństwa komponentów](0001-security-tooling.md) - accepted, 2026-11-28 (T-138): osv-scanner, gitleaks, trivy, `standard security-gate`.
+- [0002 - progi per repo](0002-threshold-overrides.md) - accepted, 2026-11-28 (T-138): `[overrides.<R>]` z `reason` i `adr`.
+- [0003 - rewizja R6 i R2](0003-r6-r2-revision.md) - accepted, 2026-11-30: bez stosunku linii testów, test musi mieć asercję; R2 400/600, znacznik `standard: R2`, sufit 1000.
+- [0004 - R10 skan obrazu](0004-image-scan-r10.md) - accepted, 2026-12-02 (T-108, T-138): skan zbudowanego obrazu, wyjątki z właścicielem i terminem.
+- [0005 - R11 markdown](0005-markdown-r11.md) - accepted in principle (T-226): struktura, linki, kotwice i frontmatter w CI każdego repo.

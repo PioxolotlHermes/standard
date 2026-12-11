@@ -1,0 +1,15 @@
+# Zmiany
+
+Najnowsze na górze. Szczegóły: `git log`, decyzje: [ADR](adr/README.md).
+
+- 2026-12-11: szablon kroku Woodpeckera pinuje `STANDARD_REF` 460ec41 (było 01206b5); indeks ADR i ten plik (T-252).
+- 2026-12-09: nazwa HomeAutoLab -> InfraAutomation w dokumentacji (T-094).
+- 2026-12-06 - 2026-12-07: katalog R9: pytest-xdist (T-107), qrcode-generator (home C28).
+- 2026-12-05: domknięcie luk z przeglądu (T-236): R7 więcej wzorców wyciszeń i pliki nieśledzone, `security-gate` ocenia każdy raport (nieznany CVSS i MAL-* = błąd), bezpieczniejsze `sync`/`init`, heurystyki R6.
+- 2026-12-05: R11 markdown - struktura, linki i kotwice offline, frontmatter YAML, `standard fix --rule R11` (ADR 0005, T-226).
+- 2026-12-02: R10 skan zbudowanego obrazu w CI, wyjątki z zadaniem i terminem (ADR 0004, T-108).
+- 2026-12-01: R6 bez stosunku linii testów, kontrola testów bez asercji; R2 400/600 i znacznik `standard: R2` (ADR 0003); R9 `opentelemetry-*` (T-155).
+- 2026-11-29: R7 - nowy wyjątek z istniejącym ADR liczy się jako zdecydowany (T-185).
+- 2026-11-28: progi per repo `[overrides.<R>]` (ADR 0002), narzędzia bezpieczeństwa osv-scanner/gitleaks/trivy + `security-gate` (ADR 0001), szablon kroku z własnym venv, roadmapa (T-138, T-169, T-181).
+- 2026-11-27: CI tylko na Woodpeckerze (szablon kroku `standard`, uv 0.13.6-trixie po digeście); GitHub Actions usunięte (T-134, T-140).
+- 2026-11-25: pierwsza wersja - checker R1-R9, R8 przyjmowanie narzędzi przez baseline, katalog R9 jako rejestr z celami (T-134).
