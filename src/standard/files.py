@@ -11,13 +11,17 @@ from pathlib import Path, PurePosixPath
 
 JS_EXT = frozenset({".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"})
 CODE_EXT = frozenset({".py", ".svelte"}) | JS_EXT
+# R2 (file size) only: no other rule reads these (HTML pages carry Polish text, shell has no R1 modules), ADR 0006
+SIZE_ONLY_EXT = frozenset({".kt", ".kts", ".sh", ".bash", ".html", ".css"})
+SIZED_EXT = CODE_EXT | SIZE_ONLY_EXT
+KOTLIN_TEST_SETS = frozenset({"test", "androidTest"})  # Gradle source sets: src/test/..., src/androidTest/...
 # `x.test.mjs`/`.cjs` (node:test) are not counted as tests yet: that turns existing repos red (decision pending)
 TEST_JS_EXT = JS_EXT - {".mjs", ".cjs"}
 SKIP_DIRS = frozenset(
     {".git", "node_modules", ".venv", "venv", "__pycache__", ".svelte-kit", "build", "dist", ".mypy_cache"}
     | {".ruff_cache", ".pytest_cache", "test-results", "playwright-report", ".tox"}
 )
-GENERATED = ("# generated", "// generated")
+GENERATED = ("# generated", "// generated", "<!-- generated", "/* generated")
 MARKER = re.compile(r"(?:#|//|/\*|<!--)\s*standard:\s*R2\b(.*)$")
 MARKER_SCAN = 5
 GIT = shutil.which("git") or "git"
@@ -46,6 +50,16 @@ def find_marker(lines: tuple[str, ...]) -> tuple[int, str] | None:
     return None
 
 
+def is_generated_header(line: str) -> bool:
+    """Line 1 is exactly a generated marker (`<!-- generated -->` and `/* generated */` closers allowed)."""
+    return line.strip().removesuffix("-->").removesuffix("*/").strip() in GENERATED
+
+
+def _is_kotlin_test(path: PurePosixPath) -> bool:
+    in_test_set = any(a == "src" and b in KOTLIN_TEST_SETS for a, b in itertools.pairwise(path.parts[:-1]))
+    return path.suffix in {".kt", ".kts"} and (in_test_set or path.stem.endswith("Test"))
+
+
 def is_test_path(rel: str) -> bool:
     path = PurePosixPath(rel)
     name = path.name
@@ -53,14 +67,14 @@ def is_test_path(rel: str) -> bool:
         return True
     if any(name.endswith(f"{kind}{ext}") for kind in (".test", ".spec") for ext in TEST_JS_EXT):
         return True
-    return name.startswith("test_") and name.endswith(".py")
+    return (name.startswith("test_") and name.endswith(".py")) or _is_kotlin_test(path)
 
 
 def _matches(rel: str, globs: tuple[str, ...]) -> bool:
     return any(PurePosixPath(rel).full_match(g) for g in globs)
 
 
-def _is_migration(rel: str) -> bool:
+def is_migration(rel: str) -> bool:
     parts = PurePosixPath(rel).parts
     return any(a == "migrations" and b == "versions" for a, b in itertools.pairwise(parts))
 
@@ -97,15 +111,17 @@ def list_files(root: Path) -> list[str]:
     return sorted(kept)
 
 
-def load_sources(root: Path, files: list[str], test_globs: tuple[str, ...] = ()) -> list[Source]:
+def load_sources(
+    root: Path, files: list[str], test_globs: tuple[str, ...] = (), extensions: frozenset[str] = CODE_EXT
+) -> list[Source]:
     sources = []
     for rel in files:
-        if PurePosixPath(rel).suffix not in CODE_EXT:
+        if PurePosixPath(rel).suffix not in extensions:
             continue
         text = (root / rel).read_text(encoding="utf-8", errors="replace")
         lines = tuple(text.splitlines())
-        generated = bool(lines) and lines[0].strip() in GENERATED
-        counted = not generated and not _is_migration(rel)
+        generated = bool(lines) and is_generated_header(lines[0])
+        counted = not generated and not is_migration(rel)
         is_test = is_test_path(rel) or _matches(rel, test_globs)
         sources.append(Source(rel, text, lines, is_test, counted, find_marker(lines)))
     return sources

@@ -8,7 +8,7 @@ from collections.abc import Iterator
 from pathlib import Path, PurePosixPath
 
 from standard.baseline import BASELINE_FILE
-from standard.files import CODE_EXT, GENERATED, GIT
+from standard.files import GIT, SIZED_EXT, is_generated_header
 from standard.model import Violation
 
 # Character classes keep these patterns from matching their own source line.
@@ -85,7 +85,7 @@ def _untracked_code(root: Path) -> list[str]:
     return [
         rel
         for rel in filter(None, listing.stdout.split("\0"))
-        if PurePosixPath(rel).suffix in CODE_EXT and (root / rel).is_file()
+        if PurePosixPath(rel).suffix in SIZED_EXT and (root / rel).is_file()
     ]
 
 
@@ -120,14 +120,14 @@ def _line_violations(path: str, number: int, text: str) -> list[Violation]:
 def _marker_violations(root: Path, base: str) -> list[Violation]:
     out = []
     for path, number, text in added_lines(root, base):
-        if PurePosixPath(path).suffix in CODE_EXT:
+        if PurePosixPath(path).suffix in SIZED_EXT:
             out += _line_violations(path, number, text)
     return out
 
 
 def _is_generated(text: str | None) -> bool:
     first = (text or "").splitlines()[:1]
-    return bool(first) and first[0].strip() in GENERATED
+    return bool(first) and is_generated_header(first[0])
 
 
 def _generated_violations(root: Path, base: str) -> list[Violation]:
@@ -136,7 +136,7 @@ def _generated_violations(root: Path, base: str) -> list[Violation]:
     out = []
     for rel in sorted({*changed, *_untracked_code(root)}):
         path = root / rel
-        if PurePosixPath(rel).suffix not in CODE_EXT or not path.is_file():
+        if PurePosixPath(rel).suffix not in SIZED_EXT or not path.is_file():
             continue
         now = path.read_text(encoding="utf-8", errors="replace")
         if _is_generated(now) and not _is_generated(_show(root, base, rel)):
