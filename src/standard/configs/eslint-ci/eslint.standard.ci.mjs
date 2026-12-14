@@ -1,7 +1,7 @@
 // R3/R4 measurement of JS/TS/Svelte outside every [front] dirs entry (ADR 0007). `standard check` installs this kit
 // (npm ci) and runs ESLint on the files it lists, with the repo's effective limits in STANDARD_FUNCTION_LINES and
 // STANDARD_COMPLEXITY.
-// Measures only: no style or correctness rules, and inline `eslint-disable` comments are ignored (exceptions live in
+// Measures only: no style or correctness rules, and inline ESLint directive comments are ignored (exceptions live in
 // standard.toml [[exceptions]], like every other rule).
 import tsParser from '@typescript-eslint/parser';
 import svelteParser from 'svelte-eslint-parser';

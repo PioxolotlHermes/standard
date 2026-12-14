@@ -38,6 +38,7 @@ qrcode-generator = { purpose = "qr code rendering" }
 
 [npm.dev]
 "@eslint/js" = { purpose = "lint" }
+"@typescript-eslint/parser" = { purpose = "eslint parser for typescript" }
 "@playwright/test" = { purpose = "e2e tests" }
 "@sveltejs/adapter-static" = { purpose = "static build" }
 "@sveltejs/kit" = { purpose = "app framework" }
@@ -46,6 +47,7 @@ qrcode-generator = { purpose = "qr code rendering" }
 eslint = { purpose = "lint", duplicate_of_ok = "the engine that runs @eslint/js rules" }
 eslint-plugin-svelte = { purpose = "lint", duplicate_of_ok = "svelte rules for eslint" }
 globals = { purpose = "lint globals" }
+svelte-eslint-parser = { purpose = "eslint parser for svelte" }
 svelte-check = { purpose = "svelte type check" }
 tailwindcss = { purpose = "css" }
 typescript = { purpose = "typescript" }
