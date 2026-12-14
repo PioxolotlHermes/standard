@@ -53,8 +53,13 @@ typescript-eslint = { purpose = "lint", duplicate_of_ok = "typescript rules for 
 vite = { purpose = "bundler" }
 vitest = { purpose = "unit tests" }
 
-# CI scanners (component security testing, ADR 0001): images pinned by digest in templates/woodpecker-security-step.yaml.
+# CI tools. Scanners (component security testing, ADR 0001): images pinned by digest in
+# templates/woodpecker-security-step.yaml. node + eslint (ADR 0007): packages the standard step installs itself, node via
+# `uv tool install nodejs-wheel==<version>` in templates/woodpecker-standard-step.yaml, the ESLint kit pinned by
+# configs/eslint-ci/package-lock.json.
 [ci.tools]
 osv-scanner = { purpose = "dependency vulnerabilities", version = "v2.7.1", covers = "uv.lock, requirements.txt, package-lock.json, pnpm-lock.yaml" }
 gitleaks = { purpose = "secret scan", version = "v8.30.1", covers = "working tree and git history" }
 trivy = { purpose = "image scan", version = "0.76.2", covers = "the image a repo builds, as kaniko tarball (R10, ADR 0004; repos that build an image)" }
+node = { purpose = "javascript runtime for the ESLint kit", version = "24.19.0", covers = "PyPI nodejs-wheel (node + npm), installed only when `standard tools --json` says eslint" }
+eslint = { purpose = "R3/R4 of JS/TS/Svelte outside [front] dirs", version = "10.17.0", covers = "max-lines-per-function + complexity with the repo's limits; parsers @typescript-eslint/parser 8.75.0 (typescript 6.0.3), svelte-eslint-parser 1.13.0 (svelte 5.61.0)" }

@@ -5,7 +5,7 @@ import pytest
 
 from standard import md_external as ext
 from standard.cli import main
-from standard.engine import run_check
+from standard.engine import Online, run_check
 from tests.helpers import write_repo
 
 # Polish letters as escapes: test code stays English (R5).
@@ -158,13 +158,15 @@ def test_external_links(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
     doc = "# T\n\n[a](https://live.example/) <https://dead.example/> https://down.example/x.\n"
     root = write_repo(tmp_path, {"doc.md": doc})
     cache = tmp_path / "cache.json"
-    report = run_check(root, external=True, cache=cache)
+    report = run_check(root, online_check=Online(external=True, cache=cache))
     assert {(v.key, v.baselinable) for v in report.errors} == {("link-external", False)}
     assert "https://dead.example/" in report.errors[0].message
     assert any("https://down.example/x" in w for w in report.warnings)
     calls.clear()
-    run_check(root, external=True, cache=cache)
+    run_check(root, online_check=Online(external=True, cache=cache))
     assert "https://live.example/" not in calls and "https://dead.example/" in calls
     config = '[package]\nroots = ["src"]\n\n[markdown]\nexternal_ignore = ["https://dead.example/"]\n'
     (root / "standard.toml").write_text(config, encoding="utf-8")
-    assert run_check(root, external=True, cache=cache).errors == []  # e.g. private repos: 404 without a login
+    assert (
+        run_check(root, online_check=Online(external=True, cache=cache)).errors == []
+    )  # e.g. private repos: 404 without a login

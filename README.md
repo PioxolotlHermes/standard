@@ -10,8 +10,8 @@ only shrink.
 |---|---|---|
 | R1 | Modular monolith (production code only; tests may import any module, production must not import tests or `[tests] globs` dirs): module = top-level directory under a package root; no imports between modules. Roles in `standard.toml`: `shared`, `core` (needs an ADR), `root`, `migrations` | checker (Python AST, TS/Svelte imports) |
 | R2 | Files <= 400 physical lines, tests <= 600 (override: `file_lines`, `test_file_lines`) (migrations, `# generated` files, data exempt). Applies to Python, JS/TS/Svelte and, size only (no other rule reads them), `.kt` `.kts` `.sh` `.bash` `.html` `.css`; Kotlin under `src/test/`, `src/androidTest/` or named `*Test.kt` is a test; `<!-- generated` and `/* generated` headers count as generated (ADR 0006). A header comment in the first 5 lines, `standard: R2 <reason>` (any comment style, reason >= 15 chars), lifts the limit up to a hard ceiling of 1000 lines; every marker is printed on each run, an added marker is an R7 violation (ADR 0003) | checker |
-| R3 | Python functions <= 50 lines (override: `function_lines`) | checker (front: ESLint) |
-| R4 | Cyclomatic complexity <= 12 (override: `complexity`) | ruff C90 / ESLint `complexity` (via shared configs) |
+| R3 | Python functions <= 50 lines (override: `function_lines`) | checker (front: ESLint; other JS/TS/Svelte: the ESLint kit, ADR 0007) |
+| R4 | Cyclomatic complexity <= 12 (override: `complexity`) | ruff C90 / ESLint `complexity` (via shared configs; outside `[front] dirs` the ESLint kit) |
 | R5 | Code in English; Polish letters only in `[texts]` globs | checker |
 | R6 | Only critical tests: each states `Defect: <what it catches>` (not empty) and contains an assertion (`assert`, `pytest.raises/warns/fail`, `self.assert*`, helper `assert_*`/`check_*`/`expect_*` except `subprocess.check_call/check_output`; JS: `expect(`, `expect.x(`, `assert(`, `assert.x(`, helpers `assertX(`/`expectX(`/`checkX(`, `toHaveScreenshot`), so it can fail. `x.test.mjs`/`.cjs` are not counted as tests yet. No limit on the amount of tests (ADR 0003) | checker |
 | R7 | New suppressions (noqa, type: ignore, pyright ignore, mypy ignore-errors/disable-error-code, eslint-disable, ts-ignore/expect-error/nocheck, skip/xfail/expectedFailure/xit/xtest/todo/fixme/`test.fail`/`it.fails`, `.only`, pragma no cover, nosec, collect_ignore), a file that became `# generated` (header added or exposed; renames count as new files), an added R2 marker, new exceptions, new or grown baseline entries need Piotrek's decision; untracked files count as added. `[overrides]` and `standard.toml` globs are not guarded yet | checker with `--base` |
@@ -19,7 +19,7 @@ only shrink.
 | R9 | Dependencies must be registered in `src/standard/configs/catalog.toml` with a purpose; one library per purpose (a second one needs `duplicate_of_ok = "<reason>"`) | checker |
 | R10 | A repo that builds an image scans the image it builds in CI (kaniko tarball + `trivy image --input`) and fails on fixable HIGH/CRITICAL; an exception needs `id`, `reason`, `task` (T-NNN), `expires` in `security-ignore.toml` (ADR 0004) | CI template + `standard security-gate` |
 | R11 | Markdown (every tracked `*.md`): structure (H1 first unless the frontmatter has `title`, one H1, no heading level jumps, blank lines around headings/fences and before lists, closed fences, no trailing whitespace except a 2-space hard break, final newline), relative links and `#anchors` resolve (GitHub slugs, Polish letters kept), frontmatter is valid YAML without duplicate keys (+ optional required keys per glob). Line length is not checked (ADR 0005) | checker; `standard fix --rule R11`; `--external` for URLs |
-| UNMEASURED | Fuse against a green check over code nothing measures: one finding per language with tracked, hand-written code files whose R3/R4 no analyser covers - `kotlin`, `shell`, `js` (JS/TS/Svelte outside every `[front] dirs` entry) and languages the checker does not know (`go`, `csharp`, `powershell`, `rust`, `java`, ...). Not counted: Python, HTML/CSS, generated files, migrations, paths excepted from both R3 and R4. Baselined per language without a count ratchet (more files of a baselined language stay green, a new language is an error); a baselined language is still printed on every run (ADR 0006) | checker |
+| UNMEASURED | Fuse against a green check over code nothing measures: one finding per language with tracked, hand-written code files whose R3/R4 no analyser covers - `kotlin`, `shell`, `js` (JS/TS/Svelte outside every `[front] dirs` entry) and languages the checker does not know (`go`, `csharp`, `powershell`, `rust`, `java`, ...). Not counted: Python, HTML/CSS, generated files, migrations, paths excepted from both R3 and R4. Baselined per language without a count ratchet (more files of a baselined language stay green, a new language is an error); a baselined language is still printed on every run (ADR 0006). `js` disappears once the ESLint kit runs (node + npm on PATH, ADR 0007) | checker |
 
 ## Usage
 
@@ -30,7 +30,8 @@ standard check --base origin/master      # + R7 diff guard
 standard check --config path/to/x.toml   # config outside the repo (read-only probing)
 standard baseline [--shrink]             # write / shrink standard-baseline.json
 standard sync                            # copy shared configs into the repo
-standard tools --json                    # adopted lint tools: {"ruff": bool, "format": bool, "mypy": bool}
+standard tools --json                    # {"ruff", "format", "mypy": adopted; "eslint": JS outside [front] dirs}
+standard check --no-eslint               # skip the ESLint kit (plain JS stays UNMEASURED)
 standard fix --rule R11                  # safe markdown rewrites: trailing whitespace, final newline, blank lines
 standard check --external                # + R11 http(s) URLs online (nightly cron only, never per-push CI)
 ```
@@ -105,6 +106,14 @@ Python (uv.lock) and npm (package-lock.json / pnpm-lock.yaml) repos need nothing
 (`configs/eslint.standard.plain.js`, same rules, needs only `eslint`, `@eslint/js`, `globals`). Usage:
 `import { standardConfig } from './eslint.standard.js'; export default standardConfig({ sources: ['app/**/*.js'], extra: [...] });`
 `sources` are the globs where the R2/R3/R4 limits apply (default `src/**`).
+
+JS/TS/Svelte outside every `[front] dirs` entry (repos without npm) is measured by the ESLint kit shipped in this
+package (`configs/eslint-ci`, ADR 0007): `standard check` and `standard baseline` take `node`/`npm` from `PATH`, install
+the pinned lock once per hash into `~/.cache/pioxolotl-standard/` (`npm ci --ignore-scripts`) and report its
+`max-lines-per-function` / `complexity` findings as R3/R4 with the repo's limits. The CI step installs node from PyPI
+(`uv tool install nodejs-wheel==<catalog [ci.tools] node>`) only when `standard tools --json` says `"eslint": true`.
+Without node the files stay `UNMEASURED js` and their baselined R3/R4 debt is kept unchecked. Vendored files
+(`*.min.js`): `[[exceptions]]` for R3 and R4.
 
 ## Pinning and bumping
 

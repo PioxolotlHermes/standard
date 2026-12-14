@@ -32,9 +32,9 @@ LANGUAGES = {
     "scala": (".scala",),
     "dart": (".dart",),
 }
-JS = JS_EXT | {".svelte"}  # measured by ESLint only inside a `[front] dirs` entry
-# the shipped ESLint config is the R3/R4 analyser itself (R8 checks every synced copy), not code to analyse
-ANALYSER_CONFIGS = frozenset({"eslint.standard.js", "eslint.standard.plain.js"})
+JS = JS_EXT | {".svelte"}  # measured by the repo's ESLint inside a `[front] dirs` entry, else by the kit (ADR 0007)
+# the shipped ESLint configs are the R3/R4 analysers themselves (R8 checks every synced copy), not code to analyse
+ANALYSER_CONFIGS = frozenset({"eslint.standard.js", "eslint.standard.plain.js", "eslint.standard.ci.mjs"})
 
 
 def _language(rel: str, front_dirs: tuple[str, ...]) -> str | None:
@@ -56,21 +56,32 @@ def _hand_written(root: Path, rel: str) -> bool:
     return not is_generated_header(first) and not is_migration(rel)
 
 
-def unmeasured_files(root: Path, files: list[str], cfg: Config) -> dict[str, list[str]]:
-    """Language -> its tracked code files without an R3/R4 analyser."""
+def unmeasured_files(
+    root: Path, files: list[str], cfg: Config, measured_js: frozenset[str] = frozenset()
+) -> dict[str, list[str]]:
+    """Language -> its tracked code files without an R3/R4 analyser (`measured_js`: files the ESLint kit measured)."""
     out: dict[str, list[str]] = {}
     for rel in files:
         language = _language(rel, cfg.front_dirs)
-        if language and not _excepted(rel, cfg) and _hand_written(root, rel):
+        if language and rel not in measured_js and not _excepted(rel, cfg) and _hand_written(root, rel):
             out.setdefault(language, []).append(rel)
     return out
 
 
-def check_unmeasured(root: Path, files: list[str], cfg: Config) -> list[Violation]:
+def plain_js(root: Path, files: list[str], cfg: Config) -> list[str]:
+    """JS/TS/Svelte outside every [front] dirs entry: what the ESLint kit measures (ADR 0007)."""
+    return unmeasured_files(root, files, cfg).get("js", [])
+
+
+def check_unmeasured(
+    root: Path, files: list[str], cfg: Config, measured_js: frozenset[str] = frozenset(), js_hint: str = ""
+) -> list[Violation]:
     out = []
-    for language, rels in sorted(unmeasured_files(root, files, cfg).items()):
+    for language, rels in sorted(unmeasured_files(root, files, cfg, measured_js).items()):
         shown = ", ".join(rels[:EXAMPLES]) + (", ..." if len(rels) > EXAMPLES else "")
         msg = f"{len(rels)} {language} file(s) with no R3/R4 analyser ({shown}); measure them or baseline (ADR 0006)"
+        if language == "js" and js_hint:
+            msg += f"; {js_hint}"
         out.append(Violation(RULE, WHERE, 0, msg, key=language))
     return out
 
