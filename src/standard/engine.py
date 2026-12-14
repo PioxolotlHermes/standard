@@ -7,13 +7,14 @@ from standard.config import Config, load_config
 from standard.defect_rule import check_defects
 from standard.diff_guard import check_diff
 from standard.drift import check_drift
-from standard.files import Source, list_files, load_sources, parse_python
+from standard.files import CODE_EXT, SIZED_EXT, Source, list_files, load_sources, parse_python
 from standard.md_rule import check_external, check_markdown
 from standard.model import Report, Violation
 from standard.overrides import missing_adrs
 from standard.r1_imports import check_imports
 from standard.size_rules import check_file_sizes, check_function_sizes
 from standard.text_rule import check_polish
+from standard.unmeasured import check_unmeasured, debt_notes
 
 CONFIG_FILE = "standard.toml"
 UNSUPPRESSIBLE = frozenset({"CONFIG", "PARSE"})  # a broken config or an unparsable file means rules did not run
@@ -70,19 +71,21 @@ def marker_notes(sources: list[Source]) -> tuple[str, ...]:
 def analyze(root: Path, cfg: Config, name: str = CONFIG_FILE) -> tuple[list[Violation], tuple[str, ...]]:
     """All violations after exceptions (before the baseline), plus the R2 marker lines."""
     files = list_files(root)
-    sources = load_sources(root, files, cfg.tests)
+    sized = load_sources(root, files, cfg.tests, SIZED_EXT)  # R2 only; every other rule reads CODE_EXT files
+    sources = [s for s in sized if s.suffix in CODE_EXT]
     found = (
         check_imports(sources, cfg)
-        + check_file_sizes(sources, cfg.limits)
+        + check_file_sizes(sized, cfg.limits)
         + check_function_sizes(sources, cfg.limits)
         + check_polish(sources, cfg.texts)
         + check_defects(sources)
         + check_drift(root, files, cfg)
         + check_markdown(root, files, cfg)
+        + check_unmeasured(root, files, cfg)
         + config_problems(root, cfg, name)
         + syntax_problems(sources)
     )
-    return [v for v in found if not _suppressed(v, cfg)], marker_notes(sources)
+    return [v for v in found if not _suppressed(v, cfg)], marker_notes(sized)
 
 
 def run_check(
@@ -106,6 +109,6 @@ def run_check(
         rel = config_path.resolve().relative_to(root.resolve()).as_posix() if inside else None
         errors += check_diff(root, base, rel)
     errors.sort(key=lambda v: (v.rule, v.path, v.line))
-    notes = tuple(item.describe() for item in cfg.overrides) + markers
+    notes = tuple(item.describe() for item in cfg.overrides) + markers + debt_notes(found, errors)
     retired = (baseline.RETIRED_NOTE,) if baseline.has_retired(root) else ()
     return Report(errors, debt, notes, cfg.warnings + retired + online)

@@ -53,5 +53,7 @@ def test_untracked_file_is_checked(tmp_path: Path) -> None:
 def test_skipped_js_test_needs_a_defect_but_no_assertion(tmp_path: Path) -> None:
     """Defect: a skipped JS test (placeholder) is flagged for its empty body, or escapes the `// Defect:` rule (M21)."""
     text = "test.sk" + "ip('x', () => {\n  run();\n});\n"
-    assert "R6 front/a.test.ts" in found(write_repo(tmp_path / "bare", {"front/a.test.ts": text}))
-    assert found(write_repo(tmp_path / "ok", {"front/a.test.ts": "// Defect: x breaks.\n" + text})) == set()
+    front = CONFIG + '\n[front]\ndirs = ["front"]\n'  # measured by ESLint, so no UNMEASURED js finding
+    assert "R6 front/a.test.ts" in found(write_repo(tmp_path / "bare", {"front/a.test.ts": text}, front))
+    ok = found(write_repo(tmp_path / "ok", {"front/a.test.ts": "// Defect: x breaks.\n" + text}, front))
+    assert {e for e in ok if not e.startswith("R8")} == set()  # R8: the fixture has no synced ESLint config

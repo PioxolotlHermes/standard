@@ -2,6 +2,7 @@
 
 Najnowsze na górze. Szczegóły: `git log`, decyzje: [ADR](adr/README.md).
 
+- 2026-12-14: reguła `UNMEASURED` (języki bez analizatora R3/R4: kotlin, shell, js poza `[front] dirs`, inne) i R2 dla `.kt .kts .sh .bash .html .css` (ADR 0006, T-268).
 - 2026-12-11: szablon kroku Woodpeckera pinuje `STANDARD_REF` 460ec41 (było 01206b5); indeks ADR i ten plik (T-252).
 - 2026-12-09: nazwa HomeAutoLab -> InfraAutomation w dokumentacji (T-094).
 - 2026-12-06 - 2026-12-07: katalog R9: pytest-xdist (T-107), qrcode-generator (home C28).
