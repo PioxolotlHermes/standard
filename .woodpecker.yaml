@@ -18,7 +18,11 @@ steps:
     image: *uv_image
     environment:
       UV_LINK_MODE: copy
+      UV_TOOL_BIN_DIR: /tmp/standard-tools/bin
     commands:
+      # node for the ESLint kit test (ADR 0007), as the template step installs it
+      - uv tool install -q nodejs-wheel==24.19.0
+      - export PATH="$UV_TOOL_BIN_DIR:$PATH"
       - uv sync --frozen
       - uv run pytest -q
       - uv run ruff check .

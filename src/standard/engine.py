@@ -1,5 +1,6 @@
 """Runs every rule and applies exceptions, the baseline and the diff guard."""
 
+from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
 from standard import baseline
@@ -8,13 +9,14 @@ from standard.defect_rule import check_defects
 from standard.diff_guard import check_diff
 from standard.drift import check_drift
 from standard.files import CODE_EXT, SIZED_EXT, Source, list_files, load_sources, parse_python
+from standard.js_measure import RULES, JsResult, measure_js
 from standard.md_rule import check_external, check_markdown
-from standard.model import Report, Violation
+from standard.model import Key, Report, Violation
 from standard.overrides import missing_adrs
 from standard.r1_imports import check_imports
 from standard.size_rules import check_file_sizes, check_function_sizes
 from standard.text_rule import check_polish
-from standard.unmeasured import check_unmeasured, debt_notes
+from standard.unmeasured import check_unmeasured, debt_notes, plain_js
 
 CONFIG_FILE = "standard.toml"
 UNSUPPRESSIBLE = frozenset({"CONFIG", "PARSE"})  # a broken config or an unparsable file means rules did not run
@@ -68,9 +70,26 @@ def marker_notes(sources: list[Source]) -> tuple[str, ...]:
     return tuple(f"R2 marker {s.rel}:{s.marker[0]} {s.marker[1] or '(no reason)'}" for s in sources if s.marker)
 
 
-def analyze(root: Path, cfg: Config, name: str = CONFIG_FILE) -> tuple[list[Violation], tuple[str, ...]]:
-    """All violations after exceptions (before the baseline), plus the R2 marker lines."""
+JS_RULES = frozenset(RULES.values())
+
+
+@dataclass(frozen=True)
+class Analysis:
+    """Violations after exceptions (before the baseline), R2 marker lines, and the plain JS the kit did not measure."""
+
+    found: list[Violation]
+    markers: tuple[str, ...]
+    unmeasured_js: frozenset[str]
+
+    def held(self, known: dict[Key, int]) -> dict[Key, int]:
+        """Baseline R3/R4 entries of JS this run did not measure (no node, a parse error): kept, never stale."""
+        return {k: v for k, v in known.items() if k[0] in JS_RULES and k[1] in self.unmeasured_js}
+
+
+def analyze(root: Path, cfg: Config, name: str = CONFIG_FILE, eslint: bool = False) -> Analysis:
+    """`eslint`: measure JS/TS/Svelte outside [front] dirs with the ESLint kit (CLI default; ADR 0007)."""
     files = list_files(root)
+    js = measure_js(root, files, cfg) if eslint else JsResult()
     sized = load_sources(root, files, cfg.tests, SIZED_EXT)  # R2 only; every other rule reads CODE_EXT files
     sources = [s for s in sized if s.suffix in CODE_EXT]
     found = (
@@ -81,28 +100,41 @@ def analyze(root: Path, cfg: Config, name: str = CONFIG_FILE) -> tuple[list[Viol
         + check_defects(sources)
         + check_drift(root, files, cfg)
         + check_markdown(root, files, cfg)
-        + check_unmeasured(root, files, cfg)
+        + list(js.violations)
+        + check_unmeasured(root, files, cfg, js.measured, js.hint)
         + config_problems(root, cfg, name)
         + syntax_problems(sources)
     )
-    return [v for v in found if not _suppressed(v, cfg)], marker_notes(sized)
+    skipped = frozenset(plain_js(root, files, cfg)) - js.measured
+    return Analysis([v for v in found if not _suppressed(v, cfg)], marker_notes(sized), skipped)
+
+
+@dataclass(frozen=True)
+class Online:
+    """R11 online URL check (never baselined; meant for a nightly cron, not per-push CI) and its cache dir."""
+
+    external: bool = False
+    cache: Path | None = None
 
 
 def run_check(
     root: Path,
     config_path: Path | None = None,
     base: str | None = None,
-    external: bool = False,
-    cache: Path | None = None,
+    online_check: Online = Online(),
+    eslint: bool = False,
 ) -> Report:
-    """`external` adds the R11 online URL check (never baselined; meant for a nightly cron, not per-push CI)."""
+    """`eslint`: measure JS/TS/Svelte outside [front] dirs with the ESLint kit (the CLI default, ADR 0007)."""
     config_path = config_path or root / CONFIG_FILE
     cfg = load_config(config_path)
-    found, markers = analyze(root, cfg, config_path.name)
-    errors, debt = baseline.apply(found, baseline.load(root))
+    result = analyze(root, cfg, config_path.name, eslint)
+    found, markers = result.found, result.markers
+    known = baseline.load(root)
+    held = result.held(known)
+    errors, debt = baseline.apply(found, {k: v for k, v in known.items() if k not in held})
     online: tuple[str, ...] = ()
-    if external:
-        dead, online = check_external(root, list_files(root), cfg, cache)
+    if online_check.external:
+        dead, online = check_external(root, list_files(root), cfg, online_check.cache)
         errors += [v for v in dead if not _suppressed(v, cfg)]
     if base:
         inside = config_path.resolve().is_relative_to(root.resolve())
@@ -110,5 +142,7 @@ def run_check(
         errors += check_diff(root, base, rel)
     errors.sort(key=lambda v: (v.rule, v.path, v.line))
     notes = tuple(item.describe() for item in cfg.overrides) + markers + debt_notes(found, errors)
-    retired = (baseline.RETIRED_NOTE,) if baseline.has_retired(root) else ()
+    retired: tuple[str, ...] = (baseline.RETIRED_NOTE,) if baseline.has_retired(root) else ()
+    if held:
+        retired += (f"{len(held)} baseline R3/R4 entr(ies) of JS not measured this run kept unchecked (ADR 0007)",)
     return Report(errors, debt, notes, cfg.warnings + retired + online)

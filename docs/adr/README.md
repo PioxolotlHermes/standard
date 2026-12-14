@@ -8,3 +8,4 @@ Indeks decyzji repo `standard`. Nowa decyzja = kolejny numer `NNNN-<slug>.md` i 
 - [0004 - R10 skan obrazu](0004-image-scan-r10.md) - accepted, 2026-12-02 (T-108, T-138): skan zbudowanego obrazu, wyjątki z właścicielem i terminem.
 - [0005 - R11 markdown](0005-markdown-r11.md) - accepted in principle (T-226): struktura, linki, kotwice i frontmatter w CI każdego repo.
 - [0006 - UNMEASURED i R2 dla kt/sh/html/css](0006-unmeasured-languages.md) - accepted, 2026-12-11 (T-268): bezpiecznik języków bez analizatora R3/R4, dług w baseline per język.
+- [0007 - zestaw ESLint w kroku CI](0007-eslint-kit.md) - accepted, 2026-12-11 (T-268 krok 2): R3/R4 dla JS/TS/Svelte poza `[front] dirs` przez ESLint z paczki, node z PyPI `nodejs-wheel`.

@@ -8,7 +8,8 @@ from pathlib import Path
 
 from standard import baseline
 from standard.config import ConfigError, load_config
-from standard.engine import CONFIG_FILE, analyze, run_check
+from standard.engine import CONFIG_FILE, Online, analyze, run_check
+from standard.eslint_ci import EslintError
 from standard.files import list_files
 from standard.init_repo import init_repo
 from standard.md_rule import fix_markdown
@@ -16,6 +17,9 @@ from standard.model import Violation
 from standard.security_gate import IGNORE_FILE, gate
 from standard.sync import sync
 from standard.tools import repo_adoption
+from standard.unmeasured import plain_js
+
+NO_ESLINT = "do not run the ESLint kit: JS/TS/Svelte outside [front] dirs stays UNMEASURED (ADR 0007)"
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -29,6 +33,8 @@ def _parser() -> argparse.ArgumentParser:
         cmd = sub.add_parser(name)
         cmd.add_argument("--root", type=Path, default=Path.cwd())
         cmd.add_argument("--config", type=Path, default=None, help=f"default: <root>/{CONFIG_FILE}")
+        if name in ("check", "baseline"):
+            cmd.add_argument("--no-eslint", action="store_true", help=NO_ESLINT)
         if name == "check":
             cmd.add_argument("--base", default=None, help="git ref for the R7 diff guard (skipped when absent)")
             cmd.add_argument("--external", action="store_true", help="R11: also check http(s) URLs (nightly cron)")
@@ -36,7 +42,7 @@ def _parser() -> argparse.ArgumentParser:
         elif name == "baseline":
             cmd.add_argument("--shrink", action="store_true", help="drop paid-off entries, never add")
         elif name == "tools":
-            cmd.add_argument("--json", action="store_true", help="print {ruff, format, mypy} adoption as JSON")
+            cmd.add_argument("--json", action="store_true", help="print {ruff, format, mypy, eslint} as JSON")
     fix = sub.add_parser("fix", help="apply safe automatic fixes (R11: whitespace, final newline, blank lines)")
     fix.add_argument("--root", type=Path, default=Path.cwd())
     fix.add_argument("--config", type=Path, default=None, help=f"default: <root>/{CONFIG_FILE}")
@@ -65,7 +71,7 @@ def _security_gate(args: argparse.Namespace) -> int:
 
 
 def _check(args: argparse.Namespace) -> int:
-    report = run_check(args.root, args.config, args.base, args.external, args.cache)
+    report = run_check(args.root, args.config, args.base, Online(args.external, args.cache), not args.no_eslint)
     for violation in report.errors:
         print(violation.format())
     for line in report.notes:
@@ -79,10 +85,13 @@ def _check(args: argparse.Namespace) -> int:
 
 def _baseline(args: argparse.Namespace) -> int:
     config_path = args.config or args.root / CONFIG_FILE
-    violations: list[Violation] = analyze(args.root, load_config(config_path), config_path.name)[0]
+    cfg = load_config(config_path)
+    result = analyze(args.root, cfg, config_path.name, not args.no_eslint)
+    violations: list[Violation] = result.found
     current = baseline.totals(violations)
     known = baseline.load(args.root)
-    entries = baseline.shrink(current, known) if args.shrink else current
+    # R3/R4 of JS the kit did not measure this run (no node): keep the recorded debt instead of dropping it
+    entries = (baseline.shrink(current, known) if args.shrink else current) | result.held(known)
     baseline.write(args.root, entries)
     print(f"baseline: {len(entries)} entr{'y' if len(entries) == 1 else 'ies'} written")
     return 0
@@ -97,7 +106,8 @@ def _sync(args: argparse.Namespace) -> int:
 
 def _tools(args: argparse.Namespace) -> int:
     cfg = load_config(args.config or args.root / CONFIG_FILE)
-    adopted = repo_adoption(args.root, cfg.format)
+    # eslint: the repo has JS/TS/Svelte outside [front] dirs, so the CI step installs node for the ESLint kit
+    adopted = repo_adoption(args.root, cfg.format) | {"eslint": bool(plain_js(args.root, list_files(args.root), cfg))}
     print(
         json.dumps(adopted)
         if args.json
@@ -132,7 +142,7 @@ def main(argv: list[str] | None = None) -> int:
     }
     try:
         return handlers[args.command](args)
-    except ConfigError as exc:
+    except (ConfigError, EslintError) as exc:
         print(f"standard: {exc}", file=sys.stderr)
         return 2
 
