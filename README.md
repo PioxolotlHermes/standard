@@ -15,7 +15,7 @@ only shrink.
 | R5 | Code in English; Polish letters only in `[texts]` globs | checker |
 | R6 | Only critical tests: each states `Defect: <what it catches>` (not empty) and contains an assertion (`assert`, `pytest.raises/warns/fail`, `self.assert*`, helper `assert_*`/`check_*`/`expect_*` except `subprocess.check_call/check_output`; JS: `expect(`, `expect.x(`, `assert(`, `assert.x(`, helpers `assertX(`/`expectX(`/`checkX(`, `toHaveScreenshot`), so it can fail. `x.test.mjs`/`.cjs` are not counted as tests yet. No limit on the amount of tests (ADR 0003) | checker |
 | R7 | New suppressions (noqa, type: ignore, pyright ignore, mypy ignore-errors/disable-error-code, eslint-disable, ts-ignore/expect-error/nocheck, skip/xfail/expectedFailure/xit/xtest/todo/fixme/`test.fail`/`it.fails`, `.only`, pragma no cover, nosec, collect_ignore), a file that became `# generated` (header added or exposed; renames count as new files), an added R2 marker, new exceptions, new or grown baseline entries need Piotrek's decision; untracked files count as added. `[overrides]` and `standard.toml` globs are not guarded yet | checker with `--base` |
-| R8 | Shared tooling: `ruff.standard.toml`, `eslint.standard.js`, mypy strict, dev tools pinned exactly (not-yet-adopted tools and floating pins can be baselined; stale synced copies cannot) | checker (drift) |
+| R8 | Shared tooling: `ruff.standard.toml`, `eslint.standard.js`, `detekt.standard.yml` + ktlint findings (Kotlin, ADR 0008), mypy strict, dev tools pinned exactly (not-yet-adopted tools and floating pins can be baselined; stale synced copies cannot) | checker (drift) |
 | R9 | Dependencies must be registered in `src/standard/configs/catalog.toml` with a purpose; one library per purpose (a second one needs `duplicate_of_ok = "<reason>"`) | checker |
 | R10 | A repo that builds an image scans the image it builds in CI (kaniko tarball + `trivy image --input`) and fails on fixable HIGH/CRITICAL; an exception needs `id`, `reason`, `task` (T-NNN), `expires` in `security-ignore.toml` (ADR 0004) | CI template + `standard security-gate` |
 | R11 | Markdown (every tracked `*.md`): structure (H1 first unless the frontmatter has `title`, one H1, no heading level jumps, blank lines around headings/fences and before lists, closed fences, no trailing whitespace except a 2-space hard break, final newline), relative links and `#anchors` resolve (GitHub slugs, Polish letters kept), frontmatter is valid YAML without duplicate keys (+ optional required keys per glob). Line length is not checked (ADR 0005) | checker; `standard fix --rule R11`; `--external` for URLs |
@@ -114,6 +114,12 @@ the pinned lock once per hash into `~/.cache/pioxolotl-standard/` (`npm ci --ign
 (`uv tool install nodejs-wheel==<catalog [ci.tools] node>`) only when `standard tools --json` says `"eslint": true`.
 Without node the files stay `UNMEASURED js` and their baselined R3/R4 debt is kept unchecked. Vendored files
 (`*.min.js`): `[[exceptions]]` for R3 and R4.
+
+Kotlin (ADR 0008): `standard sync` writes `detekt.standard.yml` (LongMethod/CyclomaticComplexMethod with the repo's
+limits, ktlint) into a repo with `.kt`/`.kts`. The repo's own Gradle CI step runs detekt (`dev.detekt:detekt-cli` +
+ktlint wrapper, version from `catalog.toml [ci.tools] detekt`) as a `JavaExec` task that writes
+`build/standard/detekt.sarif`; `standard check` reads it: LongMethod -> R3, CyclomaticComplexMethod -> R4, ktlint -> R8
+per (file, rule). Without the report Kotlin stays `UNMEASURED kotlin` and its baselined debt is kept unchecked.
 
 ## Pinning and bumping
 

@@ -1,0 +1,54 @@
+# Shipped by PioxolotlHermes/standard (ADR 0008). Do not edit: `standard sync` rewrites it with the repo's limits.
+# Run with `--build-upon-default-config`: only R3 (LongMethod), R4 (CyclomaticComplexMethod) and ktlint (R8 formatting)
+# are active; the checker reads the SARIF report and the baseline holds the debt, so detekt itself never fails.
+comments:
+  active: false
+coroutines:
+  active: false
+empty-blocks:
+  active: false
+exceptions:
+  active: false
+naming:
+  active: false
+performance:
+  active: false
+potential-bugs:
+  active: false
+standard-library:
+  active: false
+style:
+  active: false
+complexity:
+  active: true
+  CognitiveComplexMethod:
+    active: false
+  ComplexCondition:
+    active: false
+  ComplexInterface:
+    active: false
+  LabeledExpression:
+    active: false
+  LargeClass:
+    active: false
+  LongParameterList:
+    active: false
+  MethodOverloading:
+    active: false
+  NamedArguments:
+    active: false
+  NestedBlockDepth:
+    active: false
+  StringLiteralDuplication:
+    active: false
+  TooManyFunctions:
+    active: false
+  LongMethod:
+    active: true
+    allowedLines: 50
+  CyclomaticComplexMethod:
+    active: true
+    allowedComplexity: 12
+ktlint:
+  active: true
+  autoCorrect: false

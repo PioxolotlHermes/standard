@@ -109,7 +109,7 @@ def test_baselined_language_stays_green_as_files_grow(tmp_path: Path, capsys: py
     assert main(["check", "--root", str(root)]) == 0
     assert "UNMEASURED shell" in capsys.readouterr().out
     (root / "app.kt").write_text("x\n", encoding="utf-8")
-    assert found(root) == {"UNMEASURED (repo)"}
+    assert found(root) == {"UNMEASURED (repo)", "R8 detekt.standard.yml"}  # Kotlin also needs the synced detekt config
 
 
 def test_shrink_drops_a_language_that_became_measured(tmp_path: Path) -> None:

@@ -10,13 +10,14 @@ from standard.diff_guard import check_diff
 from standard.drift import check_drift
 from standard.files import CODE_EXT, SIZED_EXT, Source, list_files, load_sources, parse_python
 from standard.js_measure import RULES, JsResult, measure_js
+from standard.kotlin_measure import measure_kotlin
 from standard.md_rule import check_external, check_markdown
 from standard.model import Key, Report, Violation
 from standard.overrides import missing_adrs
 from standard.r1_imports import check_imports
 from standard.size_rules import check_file_sizes, check_function_sizes
 from standard.text_rule import check_polish
-from standard.unmeasured import check_unmeasured, debt_notes, plain_js
+from standard.unmeasured import LANGUAGES, check_unmeasured, debt_notes, plain_js
 
 CONFIG_FILE = "standard.toml"
 UNSUPPRESSIBLE = frozenset({"CONFIG", "PARSE"})  # a broken config or an unparsable file means rules did not run
@@ -71,25 +72,40 @@ def marker_notes(sources: list[Source]) -> tuple[str, ...]:
 
 
 JS_RULES = frozenset(RULES.values())
+KOTLIN_EXT = LANGUAGES["kotlin"]
+
+
+def _kotlin_entry(key: Key) -> bool:
+    """Baseline debt the detekt report measures: R3/R4 of Kotlin functions and ktlint counts (ADR 0008)."""
+    rule, path, entry = key
+    return path.endswith(KOTLIN_EXT) and (rule in JS_RULES or (rule == "R8" and entry.startswith("ktlint:")))
 
 
 @dataclass(frozen=True)
 class Analysis:
-    """Violations after exceptions (before the baseline), R2 marker lines, and the plain JS the kit did not measure."""
+    """Violations after exceptions (before the baseline), R2 marker lines, the plain JS the kit did not measure and
+    whether Kotlin went unmeasured (no detekt report)."""
 
     found: list[Violation]
     markers: tuple[str, ...]
     unmeasured_js: frozenset[str]
+    unmeasured_kotlin: bool = False
 
     def held(self, known: dict[Key, int]) -> dict[Key, int]:
-        """Baseline R3/R4 entries of JS this run did not measure (no node, a parse error): kept, never stale."""
-        return {k: v for k, v in known.items() if k[0] in JS_RULES and k[1] in self.unmeasured_js}
+        """Baseline entries this run did not measure (JS: no node or a parse error; Kotlin: no detekt report): kept."""
+        return {
+            k: v
+            for k, v in known.items()
+            if (k[0] in JS_RULES and k[1] in self.unmeasured_js) or (self.unmeasured_kotlin and _kotlin_entry(k))
+        }
 
 
 def analyze(root: Path, cfg: Config, name: str = CONFIG_FILE, eslint: bool = False) -> Analysis:
     """`eslint`: measure JS/TS/Svelte outside [front] dirs with the ESLint kit (CLI default; ADR 0007)."""
     files = list_files(root)
     js = measure_js(root, files, cfg) if eslint else JsResult()
+    kotlin = measure_kotlin(root)
+    kotlin_files = frozenset(f for f in files if f.endswith(KOTLIN_EXT)) if kotlin.measured else frozenset()
     sized = load_sources(root, files, cfg.tests, SIZED_EXT)  # R2 only; every other rule reads CODE_EXT files
     sources = [s for s in sized if s.suffix in CODE_EXT]
     found = (
@@ -101,12 +117,14 @@ def analyze(root: Path, cfg: Config, name: str = CONFIG_FILE, eslint: bool = Fal
         + check_drift(root, files, cfg)
         + check_markdown(root, files, cfg)
         + list(js.violations)
-        + check_unmeasured(root, files, cfg, js.measured, js.hint)
+        + list(kotlin.violations)
+        + check_unmeasured(root, files, cfg, js.measured | kotlin_files, {"js": js.hint, "kotlin": kotlin.hint})
         + config_problems(root, cfg, name)
         + syntax_problems(sources)
     )
     skipped = frozenset(plain_js(root, files, cfg)) - js.measured
-    return Analysis([v for v in found if not _suppressed(v, cfg)], marker_notes(sized), skipped)
+    kept = [v for v in found if not _suppressed(v, cfg)]
+    return Analysis(kept, marker_notes(sized), skipped, not kotlin.measured)
 
 
 @dataclass(frozen=True)
