@@ -15,10 +15,15 @@ def shipped_text(name: str) -> str:
 
 
 def rendered_text(name: str, limits: Limits) -> str:
-    """Shipped config with the repo's effective R2/R3/R4 limits (ruff and ESLint enforce them, not the checker)."""
+    """Shipped config with the repo's effective R2/R3/R4 limits (ruff/ESLint/detekt apply them, not the checker)."""
     text = shipped_text(name)
     ceiling = max(limits.marked_lines, limits.code_lines, limits.test_lines)  # ESLint R2 = ceiling only (ADR 0003)
     swaps = [("max-complexity = 12", f"max-complexity = {limits.complexity}")]
+    if name == "detekt.standard.yml":
+        swaps = [
+            ("allowedLines: 50", f"allowedLines: {limits.function_lines}"),
+            ("allowedComplexity: 12", f"allowedComplexity: {limits.complexity}"),
+        ]
     if name.startswith("eslint"):
         swaps = [
             ("complexity: ['error', 12]", f"complexity: ['error', {limits.complexity}]"),
@@ -54,6 +59,8 @@ def targets(root: Path, files: list[str], cfg: Config) -> dict[str, str]:
             out[str(path.with_name("ruff.standard.toml"))] = "ruff.standard.toml"
     for front in cfg.front_dirs:
         out[f"{front}/eslint.standard.js"] = eslint_variant(root, front)
+    if any(rel.endswith((".kt", ".kts")) for rel in files):
+        out["detekt.standard.yml"] = "detekt.standard.yml"  # the repo's Gradle job runs detekt with it (ADR 0008)
     return out
 
 
