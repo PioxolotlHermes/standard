@@ -10,8 +10,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from standard.config import Config
-from standard.eslint_ci import node_tools, run_eslint
 from standard.model import Violation
+from standard.node_kit import node_tools, run_eslint
 from standard.unmeasured import plain_js
 
 RULES = {"max-lines-per-function": "R3", "complexity": "R4"}

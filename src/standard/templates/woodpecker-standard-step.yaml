@@ -13,6 +13,7 @@ steps:
   # adopted them. Bump STANDARD_REF here only (one place). Needs git history for the diff guard (full clone).
   # JS/TS/Svelte outside [front] dirs: node comes from the PyPI package nodejs-wheel (version: catalog.toml [ci.tools]
   # node) and the checker runs its pinned ESLint kit with it (ADR 0007); repos without such files skip the install.
+  # HTML/CSS: the same node and the same kit (one npm ci) run html-validate and stylelint for R8 (ADR 0010).
   # Kotlin: the repo's Gradle step writes build/standard/detekt.sarif (ADR 0008), so there `depends_on` lists that step;
   # without the report every Kotlin file is UNMEASURED.
   # Shell (.sh/.bash and sh/bash shebang scripts): the checker runs shellcheck itself via `uvx --from shellcheck-py==<pin>`
@@ -46,7 +47,7 @@ steps:
         cat /tmp/tools.json
         # plain grep, no python3 in the image needed: a failing helper must not read as "tool not adopted"
         flag() { grep -q "\"$1\": true" /tmp/tools.json; }
-        if flag eslint; then uv tool install -q nodejs-wheel==24.19.0; export PATH="$UV_TOOL_BIN_DIR:$PATH"; fi
+        if flag eslint || flag html || flag css; then uv tool install -q nodejs-wheel==24.19.0; export PATH="$UV_TOOL_BIN_DIR:$PATH"; fi
         uvx --python 3.15 --from "$src" standard check --base "$base"
         if flag ruff || flag mypy; then uv sync --frozen; fi
         if flag ruff; then uv run ruff check .; fi

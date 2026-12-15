@@ -25,7 +25,7 @@ extend = "ruff.standard.toml"
 strict = true
 files = ["src"]
 """
-ALL_OFF = {"ruff": False, "format": False, "mypy": False, "eslint": False}
+ALL_OFF = {"ruff": False, "format": False, "mypy": False, "eslint": False, "html": False, "css": False}
 
 
 def tools(root: Path, capsys: pytest.CaptureFixture[str]) -> dict[str, bool]:
@@ -51,7 +51,8 @@ def test_tool_adoption_detection(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], pyproject: str, config: str, expected: dict[str, bool]
 ) -> None:
     """Defect: CI lints with a tool the repo has not adopted (red forever) or skips one it has (no enforcement)."""
-    assert tools(write_repo(tmp_path, {"pyproject.toml": pyproject}, config), capsys) == {**expected, "eslint": False}
+    off = {"eslint": False, "html": False, "css": False}
+    assert tools(write_repo(tmp_path, {"pyproject.toml": pyproject}, config), capsys) == {**expected, **off}
 
 
 def test_eslint_flag_follows_js_outside_front_dirs(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -91,7 +92,7 @@ def test_ci_flag_helper_reads_the_tools_json(tmp_path: Path, capsys: pytest.Capt
     (tmp_path / "tools.json").write_text(capsys.readouterr().out, encoding="utf-8")
     script = re.sub(r"\S*/tools\.json", str(tmp_path / "tools.json"), helper)
     shell = shutil.which("sh") or "/bin/sh"
-    for tool, adopted in (("ruff", True), ("format", True), ("mypy", False), ("eslint", True)):
+    for tool, adopted in (("ruff", True), ("format", True), ("mypy", False), ("eslint", True), ("css", False)):
         run = subprocess.run(
             [shell, "-c", f'{script}\nflag "$1"', "sh", tool], check=False, env={"PATH": "/usr/bin:/bin"}
         )

@@ -3,6 +3,8 @@
 Status: accepted (Piotrek, 2026-12-11, T-268 krok 2: narzędzia jako paczki w istniejącym kroku CI, checker zostaje
 stdlib-only, dług nowych języków w baseline, bez zapadki na liczbę plików); implementacja CORI 2026-12-14.
 Data: 2026-12-14.
+Zmiana (ADR 0010): katalog zestawu to `configs/node-kit` (dawniej `configs/eslint-ci`), ten sam lock przypina też
+html-validate i stylelint.
 
 ## Kontekst
 

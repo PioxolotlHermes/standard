@@ -5,10 +5,12 @@ from importlib import resources
 from pathlib import Path, PurePosixPath
 
 from standard.config import Config, ConfigError
-from standard.files import shell_scripts
+from standard.files import is_hand_written, shell_scripts
 from standard.overrides import Limits
 
 TYPESCRIPT_PACKAGES = ("typescript", "typescript-eslint")
+# file suffix -> shipped config the checker lints with (from the package, the synced copy is for editors, ADR 0010)
+WEB_CONFIGS = {".html": "htmlvalidate.standard.json", ".css": "stylelint.standard.json"}
 
 
 def shipped_text(name: str) -> str:
@@ -20,8 +22,8 @@ def rendered_text(name: str, limits: Limits) -> str:
     text = shipped_text(name)
     ceiling = max(limits.marked_lines, limits.code_lines, limits.test_lines)  # ESLint R2 = ceiling only (ADR 0003)
     swaps = [("max-complexity = 12", f"max-complexity = {limits.complexity}")]
-    if name == "shellcheckrc":
-        swaps = []  # shellcheck has no size or complexity limits (ADR 0009)
+    if name in ("shellcheckrc", *WEB_CONFIGS.values()):
+        swaps = []  # shellcheck, html-validate and stylelint have no size or complexity limits (ADR 0009, 0010)
     if name == "detekt.standard.yml":
         swaps = [
             ("allowedLines: 50", f"allowedLines: {limits.function_lines}"),
@@ -66,6 +68,9 @@ def targets(root: Path, files: list[str], cfg: Config) -> dict[str, str]:
         out["detekt.standard.yml"] = "detekt.standard.yml"  # the repo's Gradle job runs detekt with it (ADR 0008)
     if shell_scripts(root, files):
         out[".shellcheckrc"] = "shellcheckrc"  # what the checker lints with, and an editor's shellcheck too (ADR 0009)
+    for suffix, name in WEB_CONFIGS.items():
+        if any(rel.endswith(suffix) and is_hand_written(root, rel) for rel in files):
+            out[name] = name  # drift R8 keeps the copy equal to what the checker lints with (ADR 0010)
     return out
 
 

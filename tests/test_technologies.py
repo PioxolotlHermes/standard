@@ -44,8 +44,10 @@ def test_generated_html_and_css_are_exempt(tmp_path: Path, header: str) -> None:
 def test_size_only_files_get_no_other_rule(tmp_path: Path) -> None:
     """Defect: Polish page text or shell code is run through R5/R6/R1, so every family page goes red."""
     files = {"site/index.html": POLISH, "site/style.css": "/* " + POLISH, "tests/test_x.sh": POLISH}
-    # shell: no R3/R4 analyser and not linted here (run_check default), plus its missing synced .shellcheckrc
-    assert found(write_repo(tmp_path, files)) == {"UNMEASURED (repo)", "R8 .shellcheckrc"}
+    # shell/HTML/CSS: not linted here (run_check default) and no R3/R4 analyser for shell, plus the missing synced
+    # .shellcheckrc and HTML/CSS lint configs
+    synced = {"R8 .shellcheckrc", "R8 htmlvalidate.standard.json", "R8 stylelint.standard.json"}
+    assert found(write_repo(tmp_path, files)) == {"UNMEASURED (repo)"} | synced
 
 
 def test_marker_in_shell_and_html_lifts_r2(tmp_path: Path) -> None:
@@ -68,9 +70,9 @@ def test_kotlin_and_shell_are_unmeasured(tmp_path: Path) -> None:
 
 
 def test_html_css_python_are_not_unmeasured(tmp_path: Path) -> None:
-    """Defect: languages that are measured (or where R3/R4 do not apply) raise a false UNMEASURED."""
+    """Defect: languages that are measured (or where R3/R4 do not apply) raise a false R3/R4 UNMEASURED."""
     files = {"s/a.html": "x\n", "s/a.css": "x\n", "src/pkg/a/x.py": "x = 1\n", "gen.sh": "# generated\nx\n"}
-    assert unmeasured(write_repo(tmp_path, files)) == {}
+    assert set(unmeasured(write_repo(tmp_path, files))) == {"html:R8", "css:R8"}  # only: linters not run (ADR 0010)
 
 
 def test_js_measured_only_under_an_eslint_front_dir(tmp_path: Path) -> None:

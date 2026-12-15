@@ -14,12 +14,12 @@ only shrink.
 | R4 | Cyclomatic complexity <= 12 (override: `complexity`) | ruff C90 / ESLint `complexity` (via shared configs; outside `[front] dirs` the ESLint kit) |
 | R5 | Code in English; Polish letters only in `[texts]` globs | checker |
 | R6 | Only critical tests: each states `Defect: <what it catches>` (not empty) and contains an assertion (`assert`, `pytest.raises/warns/fail`, `self.assert*`, helper `assert_*`/`check_*`/`expect_*` except `subprocess.check_call/check_output`; JS: `expect(`, `expect.x(`, `assert(`, `assert.x(`, helpers `assertX(`/`expectX(`/`checkX(`, `toHaveScreenshot`), so it can fail. `x.test.mjs`/`.cjs` are not counted as tests yet. No limit on the amount of tests (ADR 0003) | checker |
-| R7 | New suppressions (noqa, type: ignore, pyright ignore, mypy ignore-errors/disable-error-code, eslint-disable, `# shellcheck disable=` (ADR 0009), ts-ignore/expect-error/nocheck, skip/xfail/expectedFailure/xit/xtest/todo/fixme/`test.fail`/`it.fails`, `.only`, pragma no cover, nosec, collect_ignore), a file that became `# generated` (header added or exposed; renames count as new files), an added R2 marker, new exceptions, new or grown baseline entries need Piotrek's decision; untracked files count as added. `[overrides]` and `standard.toml` globs are not guarded yet | checker with `--base` |
-| R8 | Shared tooling: `ruff.standard.toml`, `eslint.standard.js`, `detekt.standard.yml` + ktlint findings (Kotlin, ADR 0008), `.shellcheckrc` + shellcheck findings per (file, SC code) (shell, ADR 0009), mypy strict, dev tools pinned exactly (not-yet-adopted tools and floating pins can be baselined; stale synced copies cannot) | checker (drift) |
+| R7 | New suppressions (noqa, type: ignore, pyright ignore, mypy ignore-errors/disable-error-code, eslint-disable, `# shellcheck disable=` (ADR 0009), stylelint/html-validate disable comments (ADR 0010), ts-ignore/expect-error/nocheck, skip/xfail/expectedFailure/xit/xtest/todo/fixme/`test.fail`/`it.fails`, `.only`, pragma no cover, nosec, collect_ignore), a file that became `# generated` (header added or exposed; renames count as new files), an added R2 marker, new exceptions, new or grown baseline entries need Piotrek's decision; untracked files count as added. `[overrides]` and `standard.toml` globs are not guarded yet | checker with `--base` |
+| R8 | Shared tooling: `ruff.standard.toml`, `eslint.standard.js`, `detekt.standard.yml` + ktlint findings (Kotlin, ADR 0008), `.shellcheckrc` + shellcheck findings per (file, SC code) (shell, ADR 0009), `htmlvalidate.standard.json` / `stylelint.standard.json` + html-validate/stylelint findings per (file, rule) (HTML/CSS, ADR 0010), mypy strict, dev tools pinned exactly (not-yet-adopted tools and floating pins can be baselined; stale synced copies cannot) | checker (drift) |
 | R9 | Dependencies must be registered in `src/standard/configs/catalog.toml` with a purpose; one library per purpose (a second one needs `duplicate_of_ok = "<reason>"`) | checker |
 | R10 | A repo that builds an image scans the image it builds in CI (kaniko tarball + `trivy image --input`) and fails on fixable HIGH/CRITICAL; an exception needs `id`, `reason`, `task` (T-NNN), `expires` in `security-ignore.toml` (ADR 0004) | CI template + `standard security-gate` |
 | R11 | Markdown (every tracked `*.md`): structure (H1 first unless the frontmatter has `title`, one H1, no heading level jumps, blank lines around headings/fences and before lists, closed fences, no trailing whitespace except a 2-space hard break, final newline), relative links and `#anchors` resolve (GitHub slugs, Polish letters kept), frontmatter is valid YAML without duplicate keys (+ optional required keys per glob). Line length is not checked (ADR 0005) | checker; `standard fix --rule R11`; `--external` for URLs |
-| UNMEASURED | Fuse against a green check over code nothing measures: one finding per language with tracked, hand-written code files whose R3/R4 no analyser covers - `kotlin`, `shell`, `js` (JS/TS/Svelte outside every `[front] dirs` entry) and languages the checker does not know (`go`, `csharp`, `powershell`, `rust`, `java`, ...). Not counted: Python, HTML/CSS, generated files, migrations, paths excepted from both R3 and R4. Baselined per language without a count ratchet (more files of a baselined language stay green, a new language is an error); a baselined language is still printed on every run (ADR 0006). `js` disappears once the ESLint kit runs (node + npm on PATH, ADR 0007). `shell` stays: no analyser parses shell functions, shellcheck covers R8 only (ADR 0009); shellcheck that could not run is a separate `shell:R8` finding | checker |
+| UNMEASURED | Fuse against a green check over code nothing measures: one finding per language with tracked, hand-written code files whose R3/R4 no analyser covers - `kotlin`, `shell`, `js` (JS/TS/Svelte outside every `[front] dirs` entry) and languages the checker does not know (`go`, `csharp`, `powershell`, `rust`, `java`, ...). Not counted: Python, HTML/CSS, generated files, migrations, paths excepted from both R3 and R4. Baselined per language without a count ratchet (more files of a baselined language stay green, a new language is an error); a baselined language is still printed on every run (ADR 0006). `js` disappears once the ESLint kit runs (node + npm on PATH, ADR 0007). `shell` stays: no analyser parses shell functions, shellcheck covers R8 only (ADR 0009); shellcheck that could not run is a separate `shell:R8` finding; html-validate/stylelint that could not run are `html:R8`/`css:R8` (ADR 0010) | checker |
 
 ## Usage
 
@@ -30,8 +30,9 @@ standard check --base origin/master      # + R7 diff guard
 standard check --config path/to/x.toml   # config outside the repo (read-only probing)
 standard baseline [--shrink]             # write / shrink standard-baseline.json
 standard sync                            # copy shared configs into the repo
-standard tools --json                    # {"ruff", "format", "mypy": adopted; "eslint": JS outside [front] dirs}
+standard tools --json                    # {"ruff", "format", "mypy": adopted; "eslint": JS outside [front] dirs; "html", "css"}
 standard check --no-eslint               # skip the ESLint kit (plain JS stays UNMEASURED)
+standard check --no-html-css             # skip html-validate/stylelint (HTML/CSS stay UNMEASURED html:R8/css:R8)
 standard fix --rule R11                  # safe markdown rewrites: trailing whitespace, final newline, blank lines
 standard check --external                # + R11 http(s) URLs online (nightly cron only, never per-push CI)
 ```
@@ -108,7 +109,7 @@ Python (uv.lock) and npm (package-lock.json / pnpm-lock.yaml) repos need nothing
 `sources` are the globs where the R2/R3/R4 limits apply (default `src/**`).
 
 JS/TS/Svelte outside every `[front] dirs` entry (repos without npm) is measured by the ESLint kit shipped in this
-package (`configs/eslint-ci`, ADR 0007): `standard check` and `standard baseline` take `node`/`npm` from `PATH`, install
+package (`configs/node-kit`, ADR 0007): `standard check` and `standard baseline` take `node`/`npm` from `PATH`, install
 the pinned lock once per hash into `~/.cache/pioxolotl-standard/` (`npm ci --ignore-scripts`) and report its
 `max-lines-per-function` / `complexity` findings as R3/R4 with the repo's limits. The CI step installs node from PyPI
 (`uv tool install nodejs-wheel==<catalog [ci.tools] node>`) only when `standard tools --json` says `"eslint": true`.
@@ -127,6 +128,15 @@ Shell (ADR 0009): `.sh`/`.bash` files and extensionless scripts with a sh/bash/d
 report one R8 per (file, SC code), value = number of findings. Without `uvx` (or `--no-shellcheck`) one
 `UNMEASURED shell:R8` says why and the baselined `shellcheck:` debt is kept unchecked. R3/R4 of shell stay
 `UNMEASURED shell`: no analyser parses shell functions.
+
+HTML/CSS (ADR 0010): the node kit that runs ESLint also pins html-validate and stylelint (one `npm ci`, one cache, one
+node install in CI when `standard tools --json` says `eslint`, `html` or `css`). `standard sync` writes
+`htmlvalidate.standard.json` (preset `html-validate:recommended`) and `stylelint.standard.json`
+(`stylelint-config-standard`) into a repo with hand-written `.html`/`.css`; `standard check`/`baseline` lint with the
+packaged copies only (repo configs, ignore files and disable comments do not count) and report one R8 per (file, rule),
+value = number of findings. Without node (or `--no-html-css`) `UNMEASURED html:R8`/`css:R8` say why and the baselined
+debt is kept unchecked. R1/R3/R4 do not apply to markup and styles: a note says so; another names HTML files with
+inline `<script>` JS, which nothing lints (known gap).
 
 ## Pinning and bumping
 

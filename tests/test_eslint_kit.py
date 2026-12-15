@@ -25,7 +25,7 @@ SVELTE = '<script lang="ts">\n  let count: number = 0;\n</script>\n<button on:cl
 
 
 def kit(name: str) -> str:
-    return (ROOT / "src/standard/configs/eslint-ci" / name).read_text(encoding="utf-8")
+    return (ROOT / "src/standard/configs/node-kit" / name).read_text(encoding="utf-8")
 
 
 def test_eslint_results_become_violations_and_parse_errors_stay_unmeasured(tmp_path: Path) -> None:
