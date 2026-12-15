@@ -7,7 +7,7 @@ of a baselined language stay green while a language that newly appears is an err
 from pathlib import Path, PurePosixPath
 
 from standard.config import Config
-from standard.files import JS_EXT, is_generated_header, is_migration
+from standard.files import JS_EXT, is_hand_written, is_shell_script
 from standard.model import Violation
 
 RULE = "UNMEASURED"
@@ -37,8 +37,10 @@ JS = JS_EXT | {".svelte"}  # measured by the repo's ESLint inside a `[front] dir
 ANALYSER_CONFIGS = frozenset({"eslint.standard.js", "eslint.standard.plain.js", "eslint.standard.ci.mjs"})
 
 
-def _language(rel: str, front_dirs: tuple[str, ...]) -> str | None:
+def _language(root: Path, rel: str, front_dirs: tuple[str, ...]) -> str | None:
     path = PurePosixPath(rel)
+    if is_shell_script(root, rel):  # also an extensionless script with a sh/bash shebang (ADR 0009)
+        return "shell"
     if path.suffix in JS:
         measured = path.name in ANALYSER_CONFIGS or any(rel.startswith(f.rstrip("/") + "/") for f in front_dirs)
         return None if measured else "js"
@@ -50,20 +52,14 @@ def _excepted(rel: str, cfg: Config) -> bool:
     return set(COVERS) <= rules
 
 
-def _hand_written(root: Path, rel: str) -> bool:
-    with (root / rel).open(encoding="utf-8", errors="replace") as handle:
-        first = handle.readline()
-    return not is_generated_header(first) and not is_migration(rel)
-
-
 def unmeasured_files(
     root: Path, files: list[str], cfg: Config, measured: frozenset[str] = frozenset()
 ) -> dict[str, list[str]]:
     """Language -> its tracked code files without an R3/R4 analyser (`measured`: files ESLint or detekt measured)."""
     out: dict[str, list[str]] = {}
     for rel in files:
-        language = _language(rel, cfg.front_dirs)
-        if language and rel not in measured and not _excepted(rel, cfg) and _hand_written(root, rel):
+        language = _language(root, rel, cfg.front_dirs)
+        if language and rel not in measured and not _excepted(rel, cfg) and is_hand_written(root, rel):
             out.setdefault(language, []).append(rel)
     return out
 

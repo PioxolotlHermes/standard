@@ -7,6 +7,7 @@ import pytest
 
 from standard.cli import main
 from standard.engine import run_check
+from standard.sync import shipped_text
 from tests.helpers import CONFIG, found, git_init, lines, write_repo
 
 MARK = "standard" + ": R2 "  # concatenated so this file does not carry the marker itself
@@ -43,7 +44,8 @@ def test_generated_html_and_css_are_exempt(tmp_path: Path, header: str) -> None:
 def test_size_only_files_get_no_other_rule(tmp_path: Path) -> None:
     """Defect: Polish page text or shell code is run through R5/R6/R1, so every family page goes red."""
     files = {"site/index.html": POLISH, "site/style.css": "/* " + POLISH, "tests/test_x.sh": POLISH}
-    assert found(write_repo(tmp_path, files)) == {"UNMEASURED (repo)"}  # shell: no R3/R4 analyser, nothing else
+    # shell: no R3/R4 analyser and not linted here (run_check default), plus its missing synced .shellcheckrc
+    assert found(write_repo(tmp_path, files)) == {"UNMEASURED (repo)", "R8 .shellcheckrc"}
 
 
 def test_marker_in_shell_and_html_lifts_r2(tmp_path: Path) -> None:
@@ -61,7 +63,7 @@ def test_kotlin_and_shell_are_unmeasured(tmp_path: Path) -> None:
     """Defect: Kotlin or shell code without any R3/R4 analyser is reported green."""
     files = {"app/A.kt": "x\n", "app/B.kt": "x\n", "bin/x.sh": "x\n", "src/pkg/a/x.py": "x = 1\n"}
     found_langs = unmeasured(write_repo(tmp_path, files))
-    assert set(found_langs) == {"kotlin", "shell"}
+    assert set(found_langs) == {"kotlin", "shell", "shell:R8"}  # shell:R8 = shellcheck not run (ADR 0009)
     assert "2 " in found_langs["kotlin"] and "app/A.kt" in found_langs["kotlin"]
 
 
@@ -97,16 +99,16 @@ def test_exceptions_for_r3_and_r4_exclude_files(tmp_path: Path) -> None:
         f'\n[[exceptions]]\npath = "dane/**"\nrule = "{r}"\nreason = "scratch data"\n' for r in ("R3", "R4")
     )
     root = write_repo(tmp_path, {"dane/x.sh": "x\n", "dane/y.kt": "x\n"}, CONFIG + rules)
-    assert unmeasured(root) == {}
+    assert set(unmeasured(root)) == {"shell:R8"}  # R8 is not excepted, so shellcheck still has to lint it
 
 
 def test_baselined_language_stays_green_as_files_grow(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """Defect: one more script in a baselined language blocks work, a new language passes, or debt is silent."""
-    root = write_repo(tmp_path, {"bin/a.sh": "x\n"})
-    assert main(["baseline", "--root", str(root)]) == 0
+    root = write_repo(tmp_path, {"bin/a.sh": "x\n", ".shellcheckrc": shipped_text("shellcheckrc")})
+    assert main(["baseline", "--no-shellcheck", "--root", str(root)]) == 0
     (root / "bin/b.sh").write_text("x\n", encoding="utf-8")
     assert found(root) == set()
-    assert main(["check", "--root", str(root)]) == 0
+    assert main(["check", "--no-shellcheck", "--root", str(root)]) == 0
     assert "UNMEASURED shell" in capsys.readouterr().out
     (root / "app.kt").write_text("x\n", encoding="utf-8")
     assert found(root) == {"UNMEASURED (repo)", "R8 detekt.standard.yml"}  # Kotlin also needs the synced detekt config
@@ -115,9 +117,9 @@ def test_baselined_language_stays_green_as_files_grow(tmp_path: Path, capsys: py
 def test_shrink_drops_a_language_that_became_measured(tmp_path: Path) -> None:
     """Defect: `baseline --shrink` keeps an UNMEASURED entry after the last file of that language is gone."""
     root = write_repo(tmp_path, {"bin/a.sh": "x\n", "src/pkg/a/x.py": "x = 1\n"})
-    assert main(["baseline", "--root", str(root)]) == 0
+    assert main(["baseline", "--no-shellcheck", "--root", str(root)]) == 0
     (root / "bin/a.sh").unlink()
-    assert main(["baseline", "--shrink", "--root", str(root)]) == 0
+    assert main(["baseline", "--shrink", "--no-shellcheck", "--root", str(root)]) == 0
     assert json.loads((root / "standard-baseline.json").read_text()) == []
 
 

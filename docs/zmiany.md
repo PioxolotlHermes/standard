@@ -2,6 +2,7 @@
 
 Najnowsze na górze. Szczegóły: `git log`, decyzje: [ADR](adr/README.md).
 
+- 2026-12-15: shell pod shellcheck (R8 per plik i kod SC, `uvx --from shellcheck-py==0.11.0.1`), `.shellcheckrc` z `standard sync`, skrypty bez rozszerzenia z shebangiem sh/bash w R2, R7 łapie `# shellcheck disable=`, `--no-shellcheck`; R3/R4 shella dalej `UNMEASURED` (ADR 0009, T-268).
 - 2026-12-14: JS/TS/Svelte poza `[front] dirs` mierzone zestawem ESLint z paczki (R3/R4, `(ESLint)`); szablon kroku instaluje node z PyPI `nodejs-wheel` tylko gdy `standard tools --json` ma `eslint: true`; `--no-eslint` (ADR 0007, T-268).
 - 2026-12-14: reguła `UNMEASURED` (języki bez analizatora R3/R4: kotlin, shell, js poza `[front] dirs`, inne) i R2 dla `.kt .kts .sh .bash .html .css` (ADR 0006, T-268).
 - 2026-12-11: szablon kroku Woodpeckera pinuje `STANDARD_REF` 460ec41 (było 01206b5); indeks ADR i ten plik (T-252).

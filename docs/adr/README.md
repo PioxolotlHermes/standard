@@ -10,3 +10,4 @@ Indeks decyzji repo `standard`. Nowa decyzja = kolejny numer `NNNN-<slug>.md` i 
 - [0006 - UNMEASURED i R2 dla kt/sh/html/css](0006-unmeasured-languages.md) - accepted, 2026-12-11 (T-268): bezpiecznik języków bez analizatora R3/R4, dług w baseline per język.
 - [0007 - zestaw ESLint w kroku CI](0007-eslint-kit.md) - accepted, 2026-12-11 (T-268 krok 2): R3/R4 dla JS/TS/Svelte poza `[front] dirs` przez ESLint z paczki, node z PyPI `nodejs-wheel`.
 - [0008 - Kotlin: detekt + ktlint w jobie Gradle](0008-kotlin-detekt.md) - accepted, 2026-12-15 (T-268 krok 3): R3/R4/ktlint z raportu SARIF joba Gradle repo; luki R1/R9/R6 dla Kotlina.
+- [0009 - Shell: shellcheck przez uvx](0009-shellcheck.md) - accepted, 2026-12-15 (T-268 krok 4): R8 per (plik, kod SC) z `shellcheck-py` w `[ci.tools]`, `.shellcheckrc` z `sync`, R3/R4 shella jawnie `UNMEASURED`.
