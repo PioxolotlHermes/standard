@@ -8,7 +8,7 @@ from pathlib import Path
 
 from standard import baseline
 from standard.config import ConfigError, load_config
-from standard.engine import CONFIG_FILE, Online, analyze, run_check
+from standard.engine import CONFIG_FILE, Online, Tools, analyze, run_check
 from standard.eslint_ci import EslintError
 from standard.files import list_files
 from standard.init_repo import init_repo
@@ -20,6 +20,7 @@ from standard.tools import repo_adoption
 from standard.unmeasured import plain_js
 
 NO_ESLINT = "do not run the ESLint kit: JS/TS/Svelte outside [front] dirs stays UNMEASURED (ADR 0007)"
+NO_SHELLCHECK = "do not run shellcheck: shell scripts stay UNMEASURED for R8 (ADR 0009)"
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -35,6 +36,7 @@ def _parser() -> argparse.ArgumentParser:
         cmd.add_argument("--config", type=Path, default=None, help=f"default: <root>/{CONFIG_FILE}")
         if name in ("check", "baseline"):
             cmd.add_argument("--no-eslint", action="store_true", help=NO_ESLINT)
+            cmd.add_argument("--no-shellcheck", action="store_true", help=NO_SHELLCHECK)
         if name == "check":
             cmd.add_argument("--base", default=None, help="git ref for the R7 diff guard (skipped when absent)")
             cmd.add_argument("--external", action="store_true", help="R11: also check http(s) URLs (nightly cron)")
@@ -71,7 +73,9 @@ def _security_gate(args: argparse.Namespace) -> int:
 
 
 def _check(args: argparse.Namespace) -> int:
-    report = run_check(args.root, args.config, args.base, Online(args.external, args.cache), not args.no_eslint)
+    online = Online(args.external, args.cache)
+    tools = Tools(eslint=not args.no_eslint, shellcheck=not args.no_shellcheck)
+    report = run_check(args.root, args.config, args.base, online, tools)
     for violation in report.errors:
         print(violation.format())
     for line in report.notes:
@@ -86,11 +90,11 @@ def _check(args: argparse.Namespace) -> int:
 def _baseline(args: argparse.Namespace) -> int:
     config_path = args.config or args.root / CONFIG_FILE
     cfg = load_config(config_path)
-    result = analyze(args.root, cfg, config_path.name, not args.no_eslint)
+    result = analyze(args.root, cfg, config_path.name, not args.no_eslint, not args.no_shellcheck)
     violations: list[Violation] = result.found
     current = baseline.totals(violations)
     known = baseline.load(args.root)
-    # R3/R4 of JS the kit did not measure this run (no node): keep the recorded debt instead of dropping it
+    # debt not measured this run (JS without node, Kotlin without report, shell without shellcheck): keep it
     entries = (baseline.shrink(current, known) if args.shrink else current) | result.held(known)
     baseline.write(args.root, entries)
     print(f"baseline: {len(entries)} entr{'y' if len(entries) == 1 else 'ies'} written")

@@ -1,0 +1,5 @@
+# Shipped by PioxolotlHermes/standard (ADR 0009): `standard sync` writes it, R8 flags an edited copy.
+# The checker runs shellcheck with exactly this file (--rcfile), so nested .shellcheckrc files have no effect there.
+# Follow `source`/`.` of files next to the script, so their variables and functions are known.
+source-path=SCRIPTDIR
+external-sources=true

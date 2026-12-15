@@ -8,7 +8,7 @@ from collections.abc import Iterator
 from pathlib import Path, PurePosixPath
 
 from standard.baseline import BASELINE_FILE
-from standard.files import GIT, SIZED_EXT, is_generated_header
+from standard.files import GIT, SIZED_EXT, is_generated_header, is_shell_script
 from standard.model import Violation
 
 # Character classes keep these patterns from matching their own source line.
@@ -37,6 +37,7 @@ MARKERS = {
     "expectedFailur[e]": re.compile(r"\bexpectedFailur[e]\b"),
     ".tod[o]( / .fixm[e](": re.compile(r"\.(?:tod[o]|fixm[e])\("),
     ".ski[p].each / .ski[p]If( / .onl[y].each": re.compile(r"\.(?:ski[p]|onl[y])(?:\.each|If\()"),
+    "shellcheck disabl[e]": re.compile(r"#\s*shellcheck\s.*\bdisabl[e]\s*="),  # ADR 0009
 }
 GENERATED_HEADER = "generated header in line 1 (switches off R2/R3/R5/R6)"
 HUNK = re.compile(r"^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
@@ -79,14 +80,15 @@ def _parse_diff(text: str) -> Iterator[tuple[str, int, str]]:
             path = ""
 
 
+def _sized(root: Path, rel: str) -> bool:
+    """A file the size rule reads: a SIZED_EXT suffix or a shell script found by its shebang (ADR 0009)."""
+    return PurePosixPath(rel).suffix in SIZED_EXT or is_shell_script(root, rel)
+
+
 def _untracked_code(root: Path) -> list[str]:
     """Code files git does not track yet (the local check before `git add`)."""
     listing = _git(root, "ls-files", "-z", "--others", "--exclude-standard")
-    return [
-        rel
-        for rel in filter(None, listing.stdout.split("\0"))
-        if PurePosixPath(rel).suffix in SIZED_EXT and (root / rel).is_file()
-    ]
+    return [rel for rel in filter(None, listing.stdout.split("\0")) if (root / rel).is_file() and _sized(root, rel)]
 
 
 def _untracked(root: Path) -> Iterator[tuple[str, int, str]]:
@@ -120,7 +122,7 @@ def _line_violations(path: str, number: int, text: str) -> list[Violation]:
 def _marker_violations(root: Path, base: str) -> list[Violation]:
     out = []
     for path, number, text in added_lines(root, base):
-        if PurePosixPath(path).suffix in SIZED_EXT:
+        if _sized(root, path):
             out += _line_violations(path, number, text)
     return out
 
@@ -136,7 +138,7 @@ def _generated_violations(root: Path, base: str) -> list[Violation]:
     out = []
     for rel in sorted({*changed, *_untracked_code(root)}):
         path = root / rel
-        if PurePosixPath(rel).suffix not in SIZED_EXT or not path.is_file():
+        if not path.is_file() or not _sized(root, rel):
             continue
         now = path.read_text(encoding="utf-8", errors="replace")
         if _is_generated(now) and not _is_generated(_show(root, base, rel)):

@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from standard.cli import main
-from standard.engine import run_check
+from standard.engine import Tools, run_check
 from standard.js_measure import collect
 from standard.sync import shipped_text
 from tests.helpers import found, write_repo
@@ -53,7 +53,7 @@ def test_without_node_the_fuse_stays_and_says_why(tmp_path: Path, monkeypatch: p
     """Defect: with no node on PATH plain JS silently counts as measured, or the error does not say what is missing."""
     root = write_repo(tmp_path, {"web/a.js": LONG})
     monkeypatch.setenv("PATH", str(tmp_path / "empty"))
-    unmeasured = [v for v in run_check(root, eslint=True).errors if v.rule == "UNMEASURED"]
+    unmeasured = [v for v in run_check(root, tools=Tools(eslint=True)).errors if v.rule == "UNMEASURED"]
     assert len(unmeasured) == 1
     assert "node/npm not on PATH" in unmeasured[0].message
 
@@ -63,16 +63,16 @@ def test_kit_measures_plain_js_ts_and_svelte(tmp_path: Path) -> None:
     assert shutil.which("node") and shutil.which("npm"), "node and npm must be on PATH (CI: uv tool nodejs-wheel)"
     files = {"web/a.js": LONG, "web/b.ts": BRANCHY.replace("(x)", "(x: number)"), "web/c.svelte": SVELTE}
     root = write_repo(tmp_path, files)
-    assert {f"{v.rule} {v.path} {v.key}" for v in run_check(root, eslint=True).errors} == {
+    assert {f"{v.rule} {v.path} {v.key}" for v in run_check(root, tools=Tools(eslint=True)).errors} == {
         "R3 web/a.js long",
         "R4 web/b.ts branchy",
     }
     assert main(["baseline", "--root", str(root)]) == 0
-    assert run_check(root, eslint=True).errors == []
+    assert run_check(root, tools=Tools(eslint=True)).errors == []
     # without the kit the fuse is back, but the recorded JS debt is kept, neither stale nor dropped by --shrink
     assert found(root) == {"UNMEASURED (repo)"}
     assert main(["baseline", "--shrink", "--no-eslint", "--root", str(root)]) == 0
-    assert run_check(root, eslint=True).errors == []
+    assert run_check(root, tools=Tools(eslint=True)).errors == []
 
 
 def test_kit_pins_match_the_catalog_and_the_ci_template() -> None:

@@ -8,13 +8,14 @@ from standard.config import Config, load_config
 from standard.defect_rule import check_defects
 from standard.diff_guard import check_diff
 from standard.drift import check_drift
-from standard.files import CODE_EXT, SIZED_EXT, Source, list_files, load_sources, parse_python
+from standard.files import CODE_EXT, SIZED_EXT, Source, list_files, load_sources, parse_python, shell_scripts
 from standard.js_measure import RULES, JsResult, measure_js
 from standard.kotlin_measure import measure_kotlin
 from standard.md_rule import check_external, check_markdown
 from standard.model import Key, Report, Violation
 from standard.overrides import missing_adrs
 from standard.r1_imports import check_imports
+from standard.shell_measure import PREFIX, R3_R4_HINT, measure_shell
 from standard.size_rules import check_file_sizes, check_function_sizes
 from standard.text_rule import check_polish
 from standard.unmeasured import LANGUAGES, check_unmeasured, debt_notes, plain_js
@@ -81,33 +82,47 @@ def _kotlin_entry(key: Key) -> bool:
     return path.endswith(KOTLIN_EXT) and (rule in JS_RULES or (rule == "R8" and entry.startswith("ktlint:")))
 
 
+def _shell_entry(key: Key) -> bool:
+    """Baseline debt shellcheck measures: R8 counts per (file, SC code), ADR 0009."""
+    return key[0] == "R8" and key[2].startswith(PREFIX)
+
+
 @dataclass(frozen=True)
 class Analysis:
     """Violations after exceptions (before the baseline), R2 marker lines, the plain JS the kit did not measure and
-    whether Kotlin went unmeasured (no detekt report)."""
+    whether Kotlin (no detekt report) or shell (shellcheck did not run) went unmeasured."""
 
     found: list[Violation]
     markers: tuple[str, ...]
     unmeasured_js: frozenset[str]
     unmeasured_kotlin: bool = False
+    unmeasured_shell: bool = False
+
+    def _unmeasured(self, key: Key) -> bool:
+        if key[0] in JS_RULES and key[1] in self.unmeasured_js:
+            return True
+        return (self.unmeasured_kotlin and _kotlin_entry(key)) or (self.unmeasured_shell and _shell_entry(key))
 
     def held(self, known: dict[Key, int]) -> dict[Key, int]:
-        """Baseline entries this run did not measure (JS: no node or a parse error; Kotlin: no detekt report): kept."""
-        return {
-            k: v
-            for k, v in known.items()
-            if (k[0] in JS_RULES and k[1] in self.unmeasured_js) or (self.unmeasured_kotlin and _kotlin_entry(k))
-        }
+        """Baseline entries this run did not measure (JS: no node or a parse error; Kotlin: no detekt report; shell:
+        shellcheck did not run): kept, neither checked nor stale."""
+        return {k: v for k, v in known.items() if self._unmeasured(k)}
 
 
-def analyze(root: Path, cfg: Config, name: str = CONFIG_FILE, eslint: bool = False) -> Analysis:
-    """`eslint`: measure JS/TS/Svelte outside [front] dirs with the ESLint kit (CLI default; ADR 0007)."""
+def analyze(
+    root: Path, cfg: Config, name: str = CONFIG_FILE, eslint: bool = False, shellcheck: bool = False
+) -> Analysis:
+    """`eslint`: measure JS/TS/Svelte outside [front] dirs with the ESLint kit (CLI default; ADR 0007).
+    `shellcheck`: lint shell scripts with the pinned shellcheck through uvx (CLI default; ADR 0009)."""
     files = list_files(root)
     js = measure_js(root, files, cfg) if eslint else JsResult()
     kotlin = measure_kotlin(root)
+    shell = measure_shell(root, files, cfg, shellcheck)
     kotlin_files = frozenset(f for f in files if f.endswith(KOTLIN_EXT)) if kotlin.measured else frozenset()
-    sized = load_sources(root, files, cfg.tests, SIZED_EXT)  # R2 only; every other rule reads CODE_EXT files
+    bare_shell = frozenset(f for f in shell_scripts(root, files) if not PurePosixPath(f).suffix)
+    sized = load_sources(root, files, cfg.tests, SIZED_EXT, bare_shell)  # R2 only; other rules read CODE_EXT
     sources = [s for s in sized if s.suffix in CODE_EXT]
+    hints = {"js": js.hint, "kotlin": kotlin.hint}
     found = (
         check_imports(sources, cfg)
         + check_file_sizes(sized, cfg.limits)
@@ -118,13 +133,14 @@ def analyze(root: Path, cfg: Config, name: str = CONFIG_FILE, eslint: bool = Fal
         + check_markdown(root, files, cfg)
         + list(js.violations)
         + list(kotlin.violations)
-        + check_unmeasured(root, files, cfg, js.measured | kotlin_files, {"js": js.hint, "kotlin": kotlin.hint})
+        + list(shell.violations)
+        + check_unmeasured(root, files, cfg, js.measured | kotlin_files, hints | {"shell": R3_R4_HINT})
         + config_problems(root, cfg, name)
         + syntax_problems(sources)
     )
     skipped = frozenset(plain_js(root, files, cfg)) - js.measured
     kept = [v for v in found if not _suppressed(v, cfg)]
-    return Analysis(kept, marker_notes(sized), skipped, not kotlin.measured)
+    return Analysis(kept, marker_notes(sized), skipped, not kotlin.measured, not shell.measured)
 
 
 @dataclass(frozen=True)
@@ -135,17 +151,25 @@ class Online:
     cache: Path | None = None
 
 
+@dataclass(frozen=True)
+class Tools:
+    """External linters the run starts: the ESLint kit (ADR 0007) and shellcheck (ADR 0009), both CLI defaults."""
+
+    eslint: bool = False
+    shellcheck: bool = False
+
+
 def run_check(
     root: Path,
     config_path: Path | None = None,
     base: str | None = None,
     online_check: Online = Online(),
-    eslint: bool = False,
+    tools: Tools = Tools(),
 ) -> Report:
-    """`eslint`: measure JS/TS/Svelte outside [front] dirs with the ESLint kit (the CLI default, ADR 0007)."""
+    """`tools`: which external linters run; without one its files stay UNMEASURED."""
     config_path = config_path or root / CONFIG_FILE
     cfg = load_config(config_path)
-    result = analyze(root, cfg, config_path.name, eslint)
+    result = analyze(root, cfg, config_path.name, tools.eslint, tools.shellcheck)
     found, markers = result.found, result.markers
     known = baseline.load(root)
     held = result.held(known)
@@ -162,5 +186,5 @@ def run_check(
     notes = tuple(item.describe() for item in cfg.overrides) + markers + debt_notes(found, errors)
     retired: tuple[str, ...] = (baseline.RETIRED_NOTE,) if baseline.has_retired(root) else ()
     if held:
-        retired += (f"{len(held)} baseline R3/R4 entr(ies) of JS not measured this run kept unchecked (ADR 0007)",)
+        retired += (f"{len(held)} baseline entr(ies) not measured this run kept unchecked (ADR 0007/0008/0009)",)
     return Report(errors, debt, notes, cfg.warnings + retired + online)

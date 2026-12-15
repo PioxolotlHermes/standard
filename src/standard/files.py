@@ -24,6 +24,9 @@ SKIP_DIRS = frozenset(
 GENERATED = ("# generated", "// generated", "<!-- generated", "/* generated")
 MARKER = re.compile(r"(?:#|//|/\*|<!--)\s*standard:\s*R2\b(.*)$")
 MARKER_SCAN = 5
+SHELL_EXT = (".sh", ".bash")
+# `#!/bin/sh`, `#!/usr/bin/env bash`, `#!/usr/bin/env -S bash -e`: the shells shellcheck knows (no zsh), ADR 0009
+SHEBANG = re.compile(rb"#!\s*\S*/(?:env\s+(?:-\S+\s+)*)?(?:sh|bash|dash|ksh)\b")
 GIT = shutil.which("git") or "git"
 
 
@@ -111,12 +114,42 @@ def list_files(root: Path) -> list[str]:
     return sorted(kept)
 
 
+def is_shell_script(root: Path, rel: str) -> bool:
+    """A `.sh`/`.bash` file, or a file without an extension whose shebang names sh/bash/dash/ksh."""
+    path = PurePosixPath(rel)
+    if path.suffix or path.name.startswith("."):
+        return path.suffix in SHELL_EXT
+    try:
+        with (root / rel).open("rb") as handle:
+            head = handle.read(128)
+    except OSError:
+        return False
+    return bool(SHEBANG.match(head))
+
+
+def is_hand_written(root: Path, rel: str) -> bool:
+    """Not a generated file (header in line 1) and not an Alembic migration version."""
+    with (root / rel).open(encoding="utf-8", errors="replace") as handle:
+        first = handle.readline()
+    return not is_generated_header(first) and not is_migration(rel)
+
+
+def shell_scripts(root: Path, files: list[str]) -> list[str]:
+    """Hand-written shell scripts, by extension or shebang (ADR 0009)."""
+    return [rel for rel in files if is_shell_script(root, rel) and is_hand_written(root, rel)]
+
+
 def load_sources(
-    root: Path, files: list[str], test_globs: tuple[str, ...] = (), extensions: frozenset[str] = CODE_EXT
+    root: Path,
+    files: list[str],
+    test_globs: tuple[str, ...] = (),
+    extensions: frozenset[str] = CODE_EXT,
+    extra: frozenset[str] = frozenset(),
 ) -> list[Source]:
+    """Sources with a suffix in `extensions`, plus the `extra` files (shell scripts without an extension)."""
     sources = []
     for rel in files:
-        if PurePosixPath(rel).suffix not in extensions:
+        if PurePosixPath(rel).suffix not in extensions and rel not in extra:
             continue
         text = (root / rel).read_text(encoding="utf-8", errors="replace")
         lines = tuple(text.splitlines())
