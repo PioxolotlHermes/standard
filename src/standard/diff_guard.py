@@ -38,6 +38,9 @@ MARKERS = {
     ".tod[o]( / .fixm[e](": re.compile(r"\.(?:tod[o]|fixm[e])\("),
     ".ski[p].each / .ski[p]If( / .onl[y].each": re.compile(r"\.(?:ski[p]|onl[y])(?:\.each|If\()"),
     "shellcheck disabl[e]": re.compile(r"#\s*shellcheck\s.*\bdisabl[e]\s*="),  # ADR 0009
+    # the checker ignores both (ADR 0010), editors and repo-run linters do not
+    "stylelint-disabl[e]": re.compile(r"stylelint-disabl[e]"),
+    "html-validate-disabl[e]": re.compile(r"\[html-validate-disabl[e]"),
 }
 GENERATED_HEADER = "generated header in line 1 (switches off R2/R3/R5/R6)"
 HUNK = re.compile(r"^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")

@@ -1,0 +1,16 @@
+{
+  "name": "standard-node-kit",
+  "private": true,
+  "description": "Node kit `standard check` installs once per lock hash: ESLint for R3/R4 of JS/TS/Svelte outside [front] dirs (ADR 0007), html-validate and stylelint for R8 of HTML/CSS (ADR 0010)",
+  "type": "module",
+  "devDependencies": {
+    "@typescript-eslint/parser": "8.75.0",
+    "eslint": "10.17.0",
+    "html-validate": "11.29.0",
+    "stylelint": "18.2.0",
+    "stylelint-config-standard": "41.1.0",
+    "svelte": "5.61.0",
+    "svelte-eslint-parser": "1.13.0",
+    "typescript": "6.0.3"
+  }
+}
