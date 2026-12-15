@@ -33,8 +33,10 @@ LANGUAGES = {
     "dart": (".dart",),
 }
 JS = JS_EXT | {".svelte"}  # measured by the repo's ESLint inside a `[front] dirs` entry, else by the kit (ADR 0007)
-# the shipped ESLint configs are the R3/R4 analysers themselves (R8 checks every synced copy), not code to analyse
-ANALYSER_CONFIGS = frozenset({"eslint.standard.js", "eslint.standard.plain.js", "eslint.standard.ci.mjs"})
+# the shipped ESLint configs and the HTML/CSS runner (ADR 0010) are the analysers themselves, not code to analyse
+ANALYSER_CONFIGS = frozenset(
+    {"eslint.standard.js", "eslint.standard.plain.js", "eslint.standard.ci.mjs", "web-lint.mjs"}
+)
 
 
 def _language(root: Path, rel: str, front_dirs: tuple[str, ...]) -> str | None:
