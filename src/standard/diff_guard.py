@@ -10,6 +10,7 @@ from pathlib import Path, PurePosixPath
 from standard.baseline import BASELINE_FILE
 from standard.files import GIT, SIZED_EXT, is_generated_header, is_shell_script
 from standard.model import Violation
+from standard.pin_bump import WOODPECKER, frozen_by_bump, old_pin
 
 # Character classes keep these patterns from matching their own source line.
 MARKERS = {
@@ -101,11 +102,11 @@ def _untracked(root: Path) -> Iterator[tuple[str, int, str]]:
         yield from ((rel, number, line) for number, line in enumerate(text.splitlines(), 1))
 
 
-def _diff(root: Path, base: str, *options: str) -> str:
+def _diff(root: Path, base: str, *options: str, paths: tuple[str, ...] = ()) -> str:
     """`git diff base` against the working tree; renames off (a renamed file shows all its lines) and fixed `a/` `b/`
     prefixes whatever `diff.noprefix`/`diff.mnemonicPrefix` the user configured."""
     fixed = ("--no-color", "--no-ext-diff", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/", "--relative")
-    proc = _git(root, "-c", "core.quotepath=off", "diff", *fixed, *options, base, "--")
+    proc = _git(root, "-c", "core.quotepath=off", "diff", *fixed, *options, base, "--", *paths)
     if proc.returncode != 0:
         raise DiffError(f"git diff against {base} failed: {proc.stderr.strip()}")
     return proc.stdout
@@ -181,6 +182,14 @@ def _baseline_rows(text: str) -> dict[tuple[str, str, str], int]:
     return {(e["rule"], e["path"], e["key"]): int(e["value"]) for e in json.loads(text)}
 
 
+def _bumped_from(root: Path, base: str) -> str | None:
+    """The old STANDARD_REF when this diff bumps the pin in the Woodpecker config (ADR 0011)."""
+    try:
+        return old_pin(_diff(root, base, "-U0", paths=WOODPECKER))
+    except DiffError:
+        return None
+
+
 def _baseline_violations(root: Path, base: str, config_rel: str | None) -> list[Violation]:
     old, new = _show(root, base, BASELINE_FILE), root / BASELINE_FILE
     if old is None and config_rel and _show(root, base, config_rel) is not None:
@@ -189,6 +198,9 @@ def _baseline_violations(root: Path, base: str, config_rel: str | None) -> list[
         return []
     before = _baseline_rows(old)
     grown = [k for k, v in _baseline_rows(new.read_text(encoding="utf-8")).items() if v > before.get(k, 0)]
+    if grown:
+        pin = _bumped_from(root, base)
+        grown = [k for k in grown if not frozen_by_bump(k, pin)]
     return [
         Violation("R7", BASELINE_FILE, 0, f"baseline grew for {r} {p}: {DECISION}", baselinable=False)
         for r, p, _ in grown
