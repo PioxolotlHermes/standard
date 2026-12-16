@@ -14,7 +14,7 @@ only shrink.
 | R4 | Cyclomatic complexity <= 12 (override: `complexity`) | ruff C90 / ESLint `complexity` (via shared configs; outside `[front] dirs` the ESLint kit) |
 | R5 | Code in English; Polish letters only in `[texts]` globs | checker |
 | R6 | Only critical tests: each states `Defect: <what it catches>` (not empty) and contains an assertion (`assert`, `pytest.raises/warns/fail`, `self.assert*`, helper `assert_*`/`check_*`/`expect_*` except `subprocess.check_call/check_output`; JS: `expect(`, `expect.x(`, `assert(`, `assert.x(`, helpers `assertX(`/`expectX(`/`checkX(`, `toHaveScreenshot`), so it can fail. `x.test.mjs`/`.cjs` are not counted as tests yet. No limit on the amount of tests (ADR 0003) | checker |
-| R7 | New suppressions (noqa, type: ignore, pyright ignore, mypy ignore-errors/disable-error-code, eslint-disable, `# shellcheck disable=` (ADR 0009), stylelint/html-validate disable comments (ADR 0010), ts-ignore/expect-error/nocheck, skip/xfail/expectedFailure/xit/xtest/todo/fixme/`test.fail`/`it.fails`, `.only`, pragma no cover, nosec, collect_ignore), a file that became `# generated` (header added or exposed; renames count as new files), an added R2 marker, new exceptions, new or grown baseline entries need Piotrek's decision; untracked files count as added. `[overrides]` and `standard.toml` globs are not guarded yet | checker with `--base` |
+| R7 | New suppressions (noqa, type: ignore, pyright ignore, mypy ignore-errors/disable-error-code, eslint-disable, `# shellcheck disable=` (ADR 0009), stylelint/html-validate disable comments (ADR 0010), ts-ignore/expect-error/nocheck, skip/xfail/expectedFailure/xit/xtest/todo/fixme/`test.fail`/`it.fails`, `.only`, pragma no cover, nosec, collect_ignore), a file that became `# generated` (header added or exposed; renames count as new files), an added R2 marker, new exceptions, new or grown baseline entries need Piotrek's decision (except, in a diff that changes `STANDARD_REF` in the Woodpecker config, entries of rules the old pin did not measure yet - ADR 0011); untracked files count as added. `[overrides]` and `standard.toml` globs are not guarded yet | checker with `--base` |
 | R8 | Shared tooling: `ruff.standard.toml`, `eslint.standard.js`, `detekt.standard.yml` + ktlint findings (Kotlin, ADR 0008), `.shellcheckrc` + shellcheck findings per (file, SC code) (shell, ADR 0009), `htmlvalidate.standard.json` / `stylelint.standard.json` + html-validate/stylelint findings per (file, rule) (HTML/CSS, ADR 0010), mypy strict, dev tools pinned exactly (not-yet-adopted tools and floating pins can be baselined; stale synced copies cannot) | checker (drift) |
 | R9 | Dependencies must be registered in `src/standard/configs/catalog.toml` with a purpose; one library per purpose (a second one needs `duplicate_of_ok = "<reason>"`) | checker |
 | R10 | A repo that builds an image scans the image it builds in CI (kaniko tarball + `trivy image --input`) and fails on fixable HIGH/CRITICAL; an exception needs `id`, `reason`, `task` (T-NNN), `expires` in `security-ignore.toml` (ADR 0004) | CI template + `standard security-gate` |
@@ -141,7 +141,9 @@ inline `<script>` JS, which nothing lints (known gap).
 ## Pinning and bumping
 
 Callers pin `STANDARD_REF: <sha>` in the `standard` step. To bump: change the sha, run
-`standard sync`, commit the synced configs together with the bump.
+`standard sync`, commit the synced configs together with the bump. Debt of rules new in that version (e.g. R8
+html-validate, R3/R4 of JS) may enter the baseline in the same commit: R7 accepts it only there and only for eras the
+old pin lacked (`src/standard/pin_bump.py`, ADR 0011); growth of anything the old pin measured stays red.
 
 ## Threshold overrides (per repo)
 
