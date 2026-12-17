@@ -1,3 +1,7 @@
+---
+status: accepted
+---
+
 # ADR 0005: R11 - markdown structure, links and frontmatter are checked in every repo
 
 Status: accepted in principle (Piotrek, T-226 quality review: variant 1a "rule R11 in `standard` -> CI of every repo");

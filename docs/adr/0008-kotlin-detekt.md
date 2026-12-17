@@ -1,3 +1,7 @@
+---
+status: accepted
+---
+
 # ADR 0008: Kotlin - detekt + ktlint w istniejącym jobie Gradle repo, raport SARIF czytany przez checker
 
 Status: accepted (Piotrek, T-268 krok 3: detekt/ktlint w już istniejącym jobie Gradle repo Kotlina, nie w grubym

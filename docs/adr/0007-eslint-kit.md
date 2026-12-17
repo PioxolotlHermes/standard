@@ -1,3 +1,7 @@
+---
+status: accepted
+---
+
 # ADR 0007: zestaw ESLint w kroku CI - R3/R4 dla JS/TS/Svelte poza `[front] dirs`
 
 Status: accepted (Piotrek, 2026-12-11, T-268 krok 2: narzędzia jako paczki w istniejącym kroku CI, checker zostaje

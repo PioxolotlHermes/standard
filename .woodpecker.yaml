@@ -50,7 +50,8 @@ steps:
       - uv tool install -q nodejs-wheel==24.19.0
       - export PATH="$UV_TOOL_BIN_DIR:$PATH"
       - uv sync --frozen
-      - uv run pytest -q
+      # the JUnit report is read by the `masz` step (U4), so the tests run once
+      - uv run pytest -q -p no:cacheprovider --junitxml=.masz/tmp/junit.xml
       - uv run ruff check .
       - uv run ruff format --check .
       - uv run mypy
@@ -76,6 +77,48 @@ steps:
         echo "diff guard base: $base"
         uv sync --frozen
         uv run standard check --base "$base"
+
+  # maszynownia (private repo) at a pinned sha. Only the clone plugin gets the forge credentials (netrc), so the
+  # checker is fetched by a second plugin-git step into the ignored .masz/tmp/ instead of `uvx --from git+https`
+  # (full master history; the `masz` step checks out the pinned sha, the plugin's own sha setting is not honoured).
+  - name: masz-fetch
+    image: woodpeckerci/plugin-git:2.12.1@sha256:b8d2401997be68ec25d62bd753fe5d30236e029fe007a5e823177e0e485ae205   # as the clone step
+    depends_on: []
+    settings:
+      remote: https://github.com/PioxolotlHermes/maszynownia.git
+      ref: refs/heads/master
+      path: .masz/tmp/maszynownia
+      partial: false
+      depth: 0
+
+  # Spec trace and acceptance gate (maszynownia `masz check`: layout L0-L6, trace U0-U7) on the JUnit report of `tests`.
+  - name: masz
+    image: *uv_image
+    depends_on: [tests, masz-fetch]
+    environment:
+      MASZ_REF: 786421f09a32519c701ba02864148f008ce3b5db   # maszynownia commit on master
+      UV_PYTHON: "3.13"
+      UV_LINK_MODE: copy
+      PYTHONDONTWRITEBYTECODE: "1"
+    commands:
+      - |
+        bash -s <<'XEOF'
+        set -euo pipefail
+        git config --global --add safe.directory "$PWD"
+        git config --global --add safe.directory "$PWD/.masz/tmp/maszynownia"
+        git -C .masz/tmp/maszynownia checkout -q --detach "$MASZ_REF"
+        base=""
+        if [ "$CI_PIPELINE_EVENT" = pull_request ]; then
+          base="$(git merge-base origin/master HEAD || true)"
+        else
+          base="${CI_PREV_COMMIT_SHA:-}"
+        fi
+        if [ -z "$(printf %s "$base" | tr -d 0)" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+          base="$(git merge-base origin/master HEAD || git rev-parse HEAD)"
+        fi
+        echo "masz base: $base"
+        uvx --from ./.masz/tmp/maszynownia masz check --base "$base" --junit .masz/tmp/junit.xml
+        XEOF
 
   # Security (R10, ADR 0001): templates/woodpecker-security-step.yaml without `security-image` (no image is built).
   # The gate runs the checker from this very commit, like the `standard` step.

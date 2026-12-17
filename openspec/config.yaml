@@ -1,0 +1,27 @@
+# openspec/config.yaml of a repo that uses maszynownia (copy of templates/openspec/config.yaml); OpenSpec reads it,
+# `masz` does not. Written in English: the `guards` CI step allows Polish letters only in markdown files.
+schema: spec-driven
+
+context: |
+  Project: standard - the shared code standard of the PioxolotlHermes repositories. The `standard` checker (Python,
+  stdlib only, src/standard/): rules R1-R11, the diff guard, the security gate; tool configs (src/standard/configs/),
+  the library catalog and CI step templates (src/standard/templates/) that other repos take after a pin bump.
+  Thresholds and the rule set change only on the owner's decision (ADR in docs/adr/). The repo obeys its own
+  standard (empty baseline): files <= 400 lines, functions <= 50 lines, critical tests with `Defect:`.
+  Write proposals, designs and specs in Polish; the keywords MUST/SHALL and GIVEN/WHEN/THEN/AND stay in English.
+  Code, messages and identifiers in English.
+  Every requirement has the line `**ID**: <PREFIX>-NNN` under its heading; the prefix is 3 capital letters, one per
+  capability. A scenario name starts with its ID: `#### Scenario: <PREFIX>-NNN.n Name`. A MODIFIED delta repeats the
+  ID line and the whole block with its scenarios.
+  A scenario is linked to a test by the marker `spec: <scenario ID>` in the test, not by a test name in the scenario.
+  Scenarios of a new change may have no test until the build stage.
+
+rules:
+  proposal:
+    - State the risk class K1-K3 with its reason (triggers from ADR 0007 of maszynownia)
+    - State what is out of scope and why
+    - Put unanswered questions into the "Open questions" table (question, class D2/D3, recommendation as the D2 default, deadline, what it blocks)
+  specs:
+    - Edge cases are separate scenarios
+  tasks:
+    - Every task names its files, the scenario IDs it covers and the command that checks the result

@@ -1,3 +1,7 @@
+---
+status: accepted
+---
+
 # ADR 0011: R7 - podbicie `STANDARD_REF` może zamrozić w baseline dług reguł nowych w tej wersji
 
 Status: accepted (Piotrek, 2026-12-11/12, T-268: dług nowych języków i narzędzi zamrażamy w baseline, potem tylko

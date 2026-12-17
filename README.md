@@ -179,3 +179,9 @@ your own: `[[exceptions]]` (path, rule, reason, all three required, otherwise a 
 with `adr = "<existing ADR file>"` R7 treats it as decided), an R2 header
 marker (`# standard: R2 <reason>`, preferred over an R2 exception for a file that cannot be split, up to 1000 lines),
 `[overrides]` (with an ADR) and every new suppression need Piotrek's decision (`tasks ask`). Default thresholds change only here, in this repo.
+
+## Znane błędy lokalne
+
+Brak (sprawdzone 2026-12-17: `uv run pytest` lokalnie 302 passed, 0 failed, 0 skipped, ok. 6 min; test zestawu
+ESLint potrzebuje `node` i `npm` na PATH, jak w kroku `tests` w CI). Komenda `zamknij` maszynowni dopuszcza przy
+zamknięciu zmiany tylko błędy wymienione tutaj, każdy inny czerwony test ją zatrzymuje.

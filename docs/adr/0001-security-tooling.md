@@ -1,3 +1,7 @@
+---
+status: accepted
+---
+
 # ADR 0001: component security tooling
 
 Status: accepted (T-138). Date: 2026-11-28.

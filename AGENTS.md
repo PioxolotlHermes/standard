@@ -17,8 +17,26 @@ catalog (`src/standard/configs/`, symlinked as `configs/`), templates (`template
   one; here it opens the docstring by convention) and each test asserts something.
   In tests write the marker text concatenated (`"standard" + ": R2 ..."`) so R7 does not flag the test file itself.
 - Runtime dependencies: none (stdlib). Dev tools pinned with `==`.
-- Changing `src/standard/configs/*` changes every repo after its next `standard sync` + SHA bump; commit and push to master,
-  CI must be green.
+- Changing `src/standard/configs/*` changes every repo after its next `standard sync` + SHA bump; it goes through a PR
+  (see Maszynownia below), CI must be green.
 - Code, comments, commits in English; markdown for people may be Polish.
 - Security scans: `src/standard/security_gate.py` + `templates/woodpecker-security-step.yaml`, ADR `docs/adr/0001-security-tooling.md`;
   scanner versions live in `catalog.toml` `[ci.tools]` (bump tag and digest together).
+
+## Maszynownia (change process)
+
+The repo is under maszynownia (`.masz/config.toml`; tool version = `MASZ_REF` in the `masz` step of `.woodpecker.yaml`).
+
+- Every change goes through a PR, never a push to master. A behaviour change (K2, K3; `src/**` incl. configs and
+  templates) goes through the stages `zmiana` -> `plan` -> `buduj` -> `zamknij` of the maszynownia plugin pinned to
+  `MASZ_REF`; docs, tests and refactors without a behaviour change (K1) are a plain PR. Classes: ADR 0007 of maszynownia.
+- The owner accepts by an answer in the conversation channel; the orchestrator records it with `masz akceptuj ...
+  --dowod` outside the stage session. Merging a PR is not an acceptance.
+- Never edit accepted change files (`proposal.md`, deltas, `design.md`, `akceptacja.yaml`). `openspec/specs/` changes
+  only by archiving an accepted change (`openspec archive`), never directly.
+- A scenario test carries the marker `spec: <ID>` in its docstring; never `skip` a test with a marker.
+- A built change (all tasks ticked) is closed in the same PR, before the merge.
+- Before a push: `masz check --base origin/master --local`; CI runs it with `--junit .masz/tmp/junit.xml`.
+- The `MASZ_REF` pin is bumped by its own PR (K3 "bramki"; `[klasy] agent_scala_k3` is empty here, so it needs the
+  owner's consent), never a commit inside a change PR.
+- Closing allows only the failures listed in [README.md](README.md#znane-błędy-lokalne) "Znane błędy lokalne".
