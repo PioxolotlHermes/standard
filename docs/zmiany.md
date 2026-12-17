@@ -2,6 +2,7 @@
 
 Najnowsze na górze. Szczegóły: `git log`, decyzje: [ADR](adr/README.md).
 
+- 2026-12-17: własne CI dostaje kroki `guards` (polskie litery tylko w `.md`), `security-deps` (osv-scanner), `security-secrets` (gitleaks), `security-gate` (checker z tego commita) i cron `nightly-full`; `plugin-git` przypięty tag@digest (też w szablonie); szablon kroku pinuje `STANDARD_REF` 26d8cf0; `PINS` zna 078502c i 26d8cf0 (T-252).
 - 2026-12-16: R7 przepuszcza wzrost baseline w commicie podbijającym `STANDARD_REF`, tylko dla wpisów reguł, których stary pin nie mierzył (R2 kt/sh/html/css, R3/R4 JS i Kotlin, R8 ktlint/shellcheck/html-validate/stylelint, `UNMEASURED`); wpisy Pythona i starych reguł dalej blokują, nieznany stary pin blokuje (ADR 0011, T-268).
 - 2026-12-15: shell pod shellcheck (R8 per plik i kod SC, `uvx --from shellcheck-py==0.11.0.1`), `.shellcheckrc` z `standard sync`, skrypty bez rozszerzenia z shebangiem sh/bash w R2, R7 łapie `# shellcheck disable=`, `--no-shellcheck`; R3/R4 shella dalej `UNMEASURED` (ADR 0009, T-268).
 - 2026-12-14: JS/TS/Svelte poza `[front] dirs` mierzone zestawem ESLint z paczki (R3/R4, `(ESLint)`); szablon kroku instaluje node z PyPI `nodejs-wheel` tylko gdy `standard tools --json` ma `eslint: true`; `--no-eslint` (ADR 0007, T-268).

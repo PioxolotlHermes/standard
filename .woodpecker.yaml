@@ -3,22 +3,48 @@
 # Full history + the PR target branch: the diff guard needs both (see templates/woodpecker-standard-step.yaml).
 clone:
   git:
-    image: woodpeckerci/plugin-git
+    image: woodpeckerci/plugin-git:2.12.1@sha256:b8d2401997be68ec25d62bd753fe5d30236e029fe007a5e823177e0e485ae205   # tag@digest: bump both
     settings: {partial: false, depth: 0, fetch-target-branch: true}
 
 when:
-  - event: [push, pull_request, manual]
+  - event: [push, pull_request, manual, cron]
     branch: master
 
 variables:
   - &uv_image ghcr.io/astral-sh/uv:0.13.6-trixie@sha256:f09daa206efebee043d8e39ce5d71af377600e596fd22d504f7542a0886edc65   # git + uv; downloads Python 3.15
+  - &osv_image ghcr.io/google/osv-scanner:v2.7.1@sha256:a70ffffc2bfd33482953e5d6b64c6fcdb30239717a07b0f0d3ab2859ce3e4cde
+  - &gitleaks_image ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+  # Sourced at the top of the dependency scan: exit 0 on a push/PR that changed no lockfile (templates/woodpecker-security-step.yaml).
+  - &skip_unless_relevant |
+    case "$CI_PIPELINE_EVENT" in
+      push|pull_request)
+        if [ -n "$CI_PIPELINE_FILES" ] && ! printf %s "$CI_PIPELINE_FILES" | grep -Eq '(uv\.lock|requirements[^"/]*\.txt|package-lock\.json|pnpm-lock\.yaml|Dockerfile[^"/]*|security-ignore\.toml)"'; then
+          echo "security scan skipped: no lockfile, Dockerfile or security-ignore.toml changed"
+          exit 0
+        fi ;;
+    esac
 
 steps:
+  # Guard like the app repos: Polish letters only in markdown (R5 checks code; this also covers configs, templates,
+  # YAML). No HTML-sink guard: the repo has no DOM code, its ESLint configs name the sinks they ban.
+  - name: guards
+    image: *uv_image
+    depends_on: []
+    environment:
+      LC_ALL: C.UTF-8   # grep must match characters, not bytes
+    commands:
+      - |
+        set -eu
+        pl="$(git ls-files -z | xargs -0 grep -d skip -nP '[\x{0104}-\x{017C}\x{00D3}\x{00F3}]' -- | grep -vE '^[^:]*\.md:' || true)"
+        if [ -n "$pl" ]; then echo "Polish text outside markdown:"; echo "$pl"; exit 1; fi
+
   - name: tests
     image: *uv_image
     environment:
       UV_LINK_MODE: copy
       UV_TOOL_BIN_DIR: /tmp/standard-tools/bin
+      # own venv outside the shared workspace: the parallel `standard` and `security-gate` steps sync their own
+      UV_PROJECT_ENVIRONMENT: /tmp/tests-venv
     commands:
       # node for the ESLint kit test (ADR 0007), as the template step installs it
       - uv tool install -q nodejs-wheel==24.19.0
@@ -50,3 +76,35 @@ steps:
         echo "diff guard base: $base"
         uv sync --frozen
         uv run standard check --base "$base"
+
+  # Security (R10, ADR 0001): templates/woodpecker-security-step.yaml without `security-image` (no image is built).
+  # The gate runs the checker from this very commit, like the `standard` step.
+  - name: security-deps
+    image: *osv_image
+    depends_on: []
+    commands:
+      - *skip_unless_relevant
+      - mkdir -p .security
+      # exit 1 = vulnerabilities found (the gate judges them); anything above is a scanner failure
+      - /osv-scanner scan source -r --allow-no-lockfiles --x-exclude node_modules --x-exclude .venv --format json --output-file .security/osv.json . || [ $? -eq 1 ]
+
+  - name: security-secrets
+    image: *gitleaks_image
+    depends_on: []
+    commands:
+      - mkdir -p .security
+      - git config --global --add safe.directory "$PWD"
+      - gitleaks git . --no-banner --redact --exit-code 0 --report-format json --report-path .security/gitleaks.json
+
+  - name: security-gate
+    image: *uv_image
+    depends_on: [security-deps, security-secrets]
+    environment:
+      UV_LINK_MODE: copy
+      UV_PROJECT_ENVIRONMENT: /tmp/security-venv
+      FULL_SCAN: osv,gitleaks
+    commands:
+      # On a push/PR the dependency scan may be skipped (no report); on cron/manual it always runs, so it must exist.
+      - case "$CI_PIPELINE_EVENT" in cron|manual) REQUIRE="$FULL_SCAN" ;; *) REQUIRE=gitleaks ;; esac
+      - uv sync --frozen
+      - uv run standard security-gate --require "$REQUIRE"
