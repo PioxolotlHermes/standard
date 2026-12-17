@@ -7,3 +7,8 @@ root = []
 
 [tool.standard]
 format = true
+
+[markdown]
+# OpenSpec delta specs start with "## ADDED/MODIFIED Requirements" by format (no H1); R11 would flag every delta
+# (templates/standard.toml-snippet of maszynownia, ADR 0004 there).
+skip = ["openspec/changes/**/specs/**/spec.md"]

@@ -1,0 +1,30 @@
+# .masz/config.toml - maszynownia settings of this repository (copy of templates/config.toml).
+# Unknown keys are an error (L0): a typo must not silently fall back to the defaults.
+
+[layout]
+# Extra docs/ paths allowed on top of the defaults (L1), globs: `*` = one path segment, `**` = any depth.
+# Defaults: docs/README.md, docs/arch.md, docs/arch/**, docs/adr/*.md, docs/howto/**, docs/reference/**,
+# docs/glossary.md, docs/zmiany.md, docs/roadmapa.md, docs/business*.md, docs/biznes/**, docs/specs/** (legacy).
+docs_allow = []
+
+# Extra words that mark a working file (L3), matched against the words of each path segment, e.g. "brudnopis*".
+# Defaults: notatk*, szkic*, draft*, todo*, dziennik*, wip, scratch, tmp.
+scratch_words = []
+
+[trace]
+# Code paths (U5: a diff that touches them builds a change, which then needs spec and plan acceptance).
+code = ["src/**"]
+# Test files searched for markers `spec: ABC-123.1` (U2-U4).
+tests = ["tests/**"]
+# "required": without --junit, U4 is UNMEASURED (fails). "optional" only for local runs, never in CI.
+junit = "required"
+# Test definitions, group 1 = test name as in the JUnit report. Default: pytest functions and JS/TS it()/test().
+# test_def = ['^[ \t]*(?:async[ \t]+)?def[ \t]+(test\w*)[ \t]*\(']
+
+[klasy]
+# K3 triggers (ADR 0007) at which the agent merges a K3 PR without asking after green CI and the K3 review, when
+# every K3 trigger of the change is on this list. Delegable: "bramki" (gate config), "ci", "wdrozenie". A PR that
+# changes this list needs explicit owner consent (D3, ADR 0011). "sekrety", "siec", "uprawnienia", "dane_uzytkownika"
+# and "migracje" are never delegable: L0 rejects them. Other K3 PRs need explicit owner consent (D3, ADR 0011);
+# the agent merges them after recording the consent in the PR.
+agent_scala_k3 = []

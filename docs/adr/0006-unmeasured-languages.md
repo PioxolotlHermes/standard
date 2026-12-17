@@ -1,3 +1,7 @@
+---
+status: accepted
+---
+
 # ADR 0006: UNMEASURED - bezpiecznik języków bez analizatora i R2 dla kt/sh/html/css
 
 Status: accepted (Piotrek, 2026-12-11, T-268 "standard per technologia": decyzje 1a, 3a, 4b); implementacja CORI

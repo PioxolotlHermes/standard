@@ -1,3 +1,7 @@
+---
+status: accepted
+---
+
 # ADR 0004: R10 - the built image is scanned in CI, exceptions are owned and expire
 
 Status: accepted (T-108, T-138; Piotrek 2026-12-02). Date: 2026-12-02. Extends ADR 0001.

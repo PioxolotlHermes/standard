@@ -1,3 +1,7 @@
+---
+status: accepted
+---
+
 # ADR 0009: Shell - shellcheck z PyPI przez uvx jako R8, R3/R4 shella jawnie niemierzone
 
 Status: accepted (Piotrek, T-268 krok 4: shellcheck jako paczka `shellcheck-py` uruchamiana przez `uvx` z przypiętą

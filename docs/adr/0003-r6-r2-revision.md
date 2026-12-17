@@ -1,3 +1,7 @@
+---
+status: accepted
+---
+
 # ADR 0003: rewizja R6 (budżet testów) i R2 (rozmiar pliku)
 
 Status: accepted. Data: 2026-11-30. Decyzja: Piotrek (owner).

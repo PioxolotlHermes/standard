@@ -1,3 +1,7 @@
+---
+status: accepted
+---
+
 # ADR 0010: HTML/CSS - html-validate i stylelint ze wspólnego zestawu node jako R8
 
 Status: accepted (Piotrek, T-268 krok 5: narzędzia jako pakiety w kroku CI, checker stdlib-only, configi

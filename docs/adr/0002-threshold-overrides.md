@@ -1,3 +1,7 @@
+---
+status: accepted
+---
+
 # ADR 0002: per-repo threshold overrides
 
 Status: accepted (T-138). Date: 2026-11-28. Decision: Piotrek (owner).
